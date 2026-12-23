@@ -1,0 +1,101 @@
+package io.github.qc84.pocketsampler
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.media.projection.MediaProjectionConfig
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+private const val MINUTES = "minutes"
+
+/**
+ * Asks for what Android requires, in this order: the permissions (once), then
+ * the consent to record (at every start), then hands it to [CatchService].
+ */
+class MainActivity : ComponentActivity() {
+    private var minutes by mutableIntStateOf(0) // 0: not chosen yet, there is no guessed default
+    private var refused by mutableStateOf(false)
+
+    private val askPermissions =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            refused = !allowed(Manifest.permission.RECORD_AUDIO)
+            // Without notifications there is no Save button there, but the one here works.
+            if (!refused) askConsent.launch(consentIntent())
+        }
+
+    private val askConsent =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val consent = result.data
+            if (result.resultCode == RESULT_OK && consent != null) {
+                CatchService.start(this, minutes * 60, consent)
+            }
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // The app is always dark, whatever the phone's theme.
+        val bars = SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(bars, bars)
+        minutes = getPreferences(MODE_PRIVATE).getInt(MINUTES, 0)
+        setContent {
+            val state by Catch.state.collectAsStateWithLifecycle()
+            CatchScreen(
+                state = state,
+                minutes = minutes,
+                choices = bufferChoices(Runtime.getRuntime().maxMemory()),
+                refused = refused,
+                onMinutes = {
+                    minutes = it
+                    getPreferences(MODE_PRIVATE).edit { putInt(MINUTES, it) }
+                },
+                onStart = ::start,
+                onSave = { startService(CatchService.intent(this, CatchService.ACTION_SAVE)) },
+                onStop = { startService(CatchService.intent(this, CatchService.ACTION_STOP)) },
+                onSettings = ::openSettings,
+            )
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (allowed(Manifest.permission.RECORD_AUDIO)) refused = false
+    }
+
+    private fun start() {
+        val wanted = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+        if (wanted.all(::allowed)) askConsent.launch(consentIntent()) else askPermissions.launch(wanted)
+    }
+
+    private fun allowed(permission: String) =
+        checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun consentIntent(): Intent {
+        val manager = getSystemService(MediaProjectionManager::class.java)
+        // From Android 14, one app can be chosen instead of the whole phone. We need it all.
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        } else {
+            manager.createScreenCaptureIntent()
+        }
+    }
+
+    private fun openSettings() = startActivity(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
+    )
+}

@@ -1,2 +1,79 @@
 # PocketSampler
-Catch and carve audio samples from your Android phone: music apps, radio and web.
+
+Keeps the last few minutes of whatever your phone is playing in memory. When you
+hear something worth keeping, press **Save**: the sound becomes a FLAC file.
+
+It brings [scatch](https://github.com/QC84/sample-catcher) to Android. Cutting the
+recordings into tagged samples, like
+[scarve](https://github.com/QC84/sample-carver) does, comes next.
+
+Made for a Google Pixel 4 XL with Android 13. It needs Android 13 or later.
+
+Written by an AI (Claude), directed and tested by a human (Quentin).
+
+## Install
+
+There is no ready-made download yet: see [Build it yourself](#build-it-yourself).
+Copy the APK to the phone and open it. Android asks once to allow installing apps
+from there.
+
+## Use
+
+1. Choose how much to keep, from 1 to 10 minutes, and press **Start**.
+2. Android asks for the *microphone* permission, then whether PocketSampler may
+   *record the screen*. Both are the only way to hear other apps: the microphone
+   isn't used, and no picture is recorded. The second question comes back at
+   every start.
+3. Listen to your music or radio in any app.
+4. Press **Save**, in PocketSampler or in its notification, which also works on the
+   lock screen. You keep listening, and it keeps catching.
+
+The files are in `Music/PocketSampler`, called `catch-<date>-<time>.flac`. They are
+24-bit, stereo, 48 kHz. An existing file is never replaced.
+
+**Stop** forgets the sound that isn't saved.
+
+### Which apps can be recorded
+
+Each app decides, and Android gives no way around it. An app that refuses is
+silent for PocketSampler, which then says **Nothing to hear** after 5 seconds.
+
+| App | |
+|---|---|
+| Deezer, YouTube, YouTube Music, Apple Music, Amazon Music | Should work, [according to RootlessJamesDSP](https://github.com/timschneeb/RootlessJamesDSP), which listens in the same way |
+| Spotify, SoundCloud | Refuse, according to the same list |
+| Radio France, Firefox, Chrome | Not known yet |
+
+### When something goes wrong
+
+- **Android ends the recording**, for example because another app starts recording
+  the screen: what was caught before is kept, and can still be saved.
+- **A save fails**, for example because the phone is full: no half-written file is
+  left, and the sound is still in memory. Try again.
+- **Android closes PocketSampler**, or the phone restarts: the sound in memory is lost.
+
+### Memory
+
+About 17 MB per minute, so 165 MB for 10 minutes. The lengths offered never take
+more than half of what Android allows the app.
+
+## How it works
+
+```
+other apps ──► CatchService ──► Ring (the last minutes, in memory)
+Save       ──► Ring.snapshot() ──► Flac ──► Music/PocketSampler
+```
+
+The code in `app/src/main/kotlin/` is commented for learning. Start with
+`CatchService.kt`.
+
+## Build it yourself
+
+You need Java 21 and the Android SDK ([Android Studio](https://developer.android.com/studio)
+installs both). To install a newer build over an older one, build both on the same
+computer: Android refuses an update that is signed with another key.
+
+```sh
+./gradlew lintDebug testDebugUnitTest   # the checks that GitHub runs
+./gradlew assembleRelease               # app/build/outputs/apk/release/app-release.apk
+```

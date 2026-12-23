@@ -8,18 +8,21 @@
     <string name="catching">Catching</string>
     <string name="silent">Nothing to hear</string>
     <string name="silent_help">If something is playing, that app probably refuses to be recorded. Spotify and SoundCloud do.</string>
-    <string name="stopped">Not catching any more</string>
-    <string name="stopped_help">Android ended the recording. What was caught before can still be saved. To catch again, press Stop, then Start.</string>
+    <string name="stopped">Android ended the recording</string>
+    <string name="stopped_help">What was caught before is still in memory: you can save it. To catch again, press Stop, then Start.</string>
+    <string name="stopping">Stopping</string>
+    <string name="stopping_help">Finishing what is being saved.</string>
     <string name="failed">Catching couldn\'t start</string>
     <string name="failed_help">Another app may be recording. Close it, then try again.</string>
     <string name="level_ok">The level is good.</string>
     <string name="quiet">The sound is very quiet.</string>
     <string name="clipping">The sound is as loud as it can be, and may be distorted.</string>
 
-    <string name="how_much">How much to keep</string>
+    <string name="how_much">Buffer length</string>
     <string name="minutes">%1$d min</string>
     <string name="choose">Choose a length to start.</string>
-    <string name="memory">Uses up to %1$d MB of memory.</string>
+    <string name="memory">The buffer will use up to %1$d MB of memory (%2$s%%).</string>
+    <string name="memory_used">Memory used: %1$d MB (%2$s%%)</string>
     <string name="start">Start</string>
     <string name="consent_help">Android will ask if PocketSampler may record the screen. That is the only way to get the sound. No picture is recorded, and the microphone is not used.</string>
     <string name="refused">Android calls this permission \"microphone\", but it is also needed to hear other apps. Without it, nothing can be caught.</string>
@@ -27,14 +30,22 @@
 
     <string name="left">L</string>
     <string name="right">R</string>
+    <string name="clip" translatable="false">CLIP</string>
     <string name="held">%1$s of %2$s</string>
     <string name="save">Save</string>
     <string name="stop">Stop</string>
-    <string name="keeps_last">Keeps the last %1$d min in memory.</string>
-    <string name="running_help">Save writes everything in memory, so up to %1$d min, to %2$s. You can also save from the notification. Stop forgets what isn\'t saved.</string>
+    <string name="ask_stop">Stop catching?</string>
+    <string name="ask_stop_help">The buffer will be emptied. What isn\'t saved is lost.</string>
+    <string name="cancel">Cancel</string>
+    <string name="keeps_last">Buffer: the last %1$d min.</string>
+    <string name="running_help">Save writes the whole buffer to %1$s. You can also do it from the notification. Stop empties the buffer.</string>
 
     <string name="saving">Saving…</string>
-    <string name="saved">Saved: %1$s</string>
+    <string name="saved">Saved: Internal storage/%1$s</string>
+    <string name="new_name">File name</string>
+    <string name="rename">Rename</string>
+    <string name="ok" translatable="false">OK</string>
+    <string name="rename_failed">Not renamed: Android refused this name. The file is still here: Internal storage/%1$s</string>
     <string name="nothing_yet">There is nothing to save yet.</string>
     <string name="no_space">Not saved: the phone is full. Free some space, then save again. The sound is still in memory.</string>
     <string name="save_failed">Not saved: the file couldn\'t be written. Try again. The sound is still in memory.</string>

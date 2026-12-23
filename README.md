@@ -14,12 +14,18 @@ Written by an AI (Claude), directed and tested by a human (Quentin).
 ## Install
 
 There is no ready-made download yet: see [Build it yourself](#build-it-yourself).
-Copy the APK to the phone and open it. Android asks once to allow installing apps
-from there.
+Turn on *USB debugging* in the phone's developer options, plug it into the computer, then:
+
+```sh
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+Opening the APK on the phone may work too, but it failed on the phone used for testing
+(Pixel 4 XL, Android 13): Google Play Protect doesn't know the app, and its scan got in the way.
 
 ## Use
 
-1. Choose how much to keep, from 1 to 10 minutes, and press **Start**.
+1. Choose the buffer length, from 1 to 10 minutes, and press **Start**.
 2. Android asks for the *microphone* permission, then whether PocketSampler may
    *record the screen*. Both are the only way to hear other apps: the microphone
    isn't used, and no picture is recorded. The second question comes back at
@@ -27,11 +33,17 @@ from there.
 3. Listen to your music or radio in any app.
 4. Press **Save**, in PocketSampler or in its notification, which also works on the
    lock screen. You keep listening, and it keeps catching.
+5. The file is saved at once as `catch-<date>-<time>.flac`. To give it a name, use the
+   field that appears in the app, or **Rename** in the notification.
 
-The files are in `Music/PocketSampler`, called `catch-<date>-<time>.flac`. They are
-24-bit, stereo, 48 kHz. An existing file is never replaced.
+The files are in `Music/PocketSampler/Raw`: 24-bit, stereo, 48 kHz. An existing file is
+never replaced: if a name is taken, `-2` is added. Spaces become `-`, like in scarve.
 
-**Stop** forgets the sound that isn't saved.
+**Stop** empties the buffer, so PocketSampler asks first. A save that has begun goes to its end.
+
+The meters work like those of `scatch monitor`: up at once, then down at 20 dB per
+second. The white marker shows the latest peak, and **CLIP** stays red for 2 seconds
+after the loudest level a file can hold.
 
 ### Which apps can be recorded
 
@@ -42,7 +54,7 @@ silent for PocketSampler, which then says **Nothing to hear** after 5 seconds.
 |---|---|
 | Deezer, YouTube, YouTube Music, Apple Music, Amazon Music | Should work, [according to RootlessJamesDSP](https://github.com/timschneeb/RootlessJamesDSP), which listens in the same way |
 | Spotify, SoundCloud | Refuse, according to the same list |
-| Radio France, Firefox, Chrome | Not known yet |
+| Radio France, Firefox, Chrome | Tried on the Pixel 4 XL |
 
 ### When something goes wrong
 
@@ -55,13 +67,23 @@ silent for PocketSampler, which then says **Nothing to hear** after 5 seconds.
 ### Memory
 
 About 17 MB per minute, so 165 MB for 10 minutes. The lengths offered never take
-more than half of what Android allows the app.
+more than half of what Android allows the app. While it runs, the screen shows what the
+whole app really uses, also in percent of the phone's memory.
+
+### Leaving it on for hours
+
+The memory doesn't grow: the oldest sound is dropped as the new one comes in, and
+nothing is written on the phone until you press **Save**. What to know:
+
+- it uses some battery, even when nothing plays, because the phone can't fully sleep;
+- Android may close it if memory runs short, and the buffer is then lost. So save
+  soon after hearing something good.
 
 ## How it works
 
 ```
 other apps ──► CatchService ──► Ring (the last minutes, in memory)
-Save       ──► Ring.snapshot() ──► Flac ──► Music/PocketSampler
+Save       ──► Ring.snapshot() ──► Flac ──► Music/PocketSampler/Raw
 ```
 
 The code in `app/src/main/kotlin/` is commented for learning. Start with

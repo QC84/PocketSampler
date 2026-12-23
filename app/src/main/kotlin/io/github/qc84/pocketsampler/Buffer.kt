@@ -1,11 +1,17 @@
 package io.github.qc84.pocketsampler
 
-private const val MB = 1024L * 1024
+import java.util.Locale
+
+const val MB = 1024L * 1024
 
 /** The memory needed to keep this many minutes. All of it is used once the buffer is full. */
 fun bufferBytes(minutes: Int): Long = minutes * 60L * RATE * FRAME_BYTES
 
 fun bufferMegabytes(minutes: Int): Long = bufferBytes(minutes) / MB
+
+/** "2.4": how much of the phone's memory this is, in percent. */
+fun percent(bytes: Long, total: Long, locale: Locale = Locale.getDefault()): String =
+    String.format(locale, "%.1f", 100.0 * bytes / maxOf(1, total))
 
 /**
  * The lengths this phone can hold, with what Android gives us at most ([memory]).

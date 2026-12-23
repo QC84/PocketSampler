@@ -6,6 +6,7 @@ import android.content.Context
 fun statusTitle(state: CatchState): Int = when (state.phase) {
     Phase.OFF -> R.string.off
     Phase.STOPPED -> R.string.stopped
+    Phase.STOPPING -> R.string.stopping
     Phase.FAILED -> R.string.failed
     Phase.CATCHING -> if (state.verdict == Verdict.SILENT) R.string.silent else R.string.catching
 }
@@ -13,7 +14,9 @@ fun statusTitle(state: CatchState): Int = when (state.phase) {
 fun saveText(context: Context, save: Save): String? = when (save) {
     Save.None -> null
     Save.Saving -> context.getString(R.string.saving)
-    is Save.Done -> context.getString(R.string.saved, save.name)
+    is Save.Done -> context.getString(
+        if (save.renameFailed) R.string.rename_failed else R.string.saved, "$FOLDER/${save.name}.flac",
+    )
     is Save.Failed -> context.getString(
         when (save.reason) {
             Save.Reason.NOTHING_YET -> R.string.nothing_yet

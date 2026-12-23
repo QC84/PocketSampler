@@ -46,4 +46,26 @@ class LevelsTest {
         play(9, 0f)
         assertTrue(levels.meters[1] == FLOOR_DB)
     }
+
+    @Test
+    fun `the marker waits, then falls, and never below the bar`() {
+        play(1, 1f)
+        repeat(7) { levels.add(FloatArray(100 * CHANNELS), 100) } // 0.7 s
+        assertEquals(0f, levels.markers[0], 0.01f)
+        assertEquals(-14f, levels.meters[0], 0.1f)
+        play(1, 0f) // 1.7 s: it has been falling since 0.8 s
+        assertEquals(-20f, levels.markers[0], 0.1f)
+        play(5, 0f)
+        assertEquals(FLOOR_DB, levels.markers[0])
+    }
+
+    @Test
+    fun `CLIP stays for 2 seconds`() {
+        assertEquals(false, levels.clip)
+        play(1, 1f)
+        play(1, 0.5f)
+        assertEquals(true, levels.clip)
+        play(1, 0.5f)
+        assertEquals(false, levels.clip)
+    }
 }

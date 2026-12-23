@@ -14,8 +14,14 @@ Written by an AI (Claude), directed and tested by a human (Quentin).
 ## Install
 
 There is no ready-made download yet: see [Build it yourself](#build-it-yourself).
-Copy the APK to the phone and open it. Android asks once to allow installing apps
-from there.
+Turn on *USB debugging* in the phone's developer options, plug it into the computer, then:
+
+```sh
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+Opening the APK on the phone may work too, but it failed on the phone used for testing
+(Pixel 4 XL, Android 13): Google Play Protect doesn't know the app, and its scan got in the way.
 
 ## Use
 

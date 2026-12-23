@@ -20,6 +20,7 @@ data class CatchState(
     val clip: Boolean = false,
     val verdict: Verdict = Verdict.OK,
     val save: Save = Save.None,
+    val askingStop: Boolean = false, // "Stop?" is on the screen and in the notification
 )
 
 /**

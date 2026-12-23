@@ -34,6 +34,9 @@
     <string name="held">%1$s of %2$s</string>
     <string name="save">Save</string>
     <string name="stop">Stop</string>
+    <string name="ask_stop">Stop catching?</string>
+    <string name="ask_stop_help">The buffer will be emptied. What isn\'t saved is lost.</string>
+    <string name="cancel">Cancel</string>
     <string name="keeps_last">Buffer: the last %1$d min.</string>
     <string name="running_help">Save writes the whole buffer to %1$s. You can also do it from the notification. Stop empties the buffer.</string>
 

@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -28,6 +29,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -74,10 +76,21 @@ fun CatchScreen(
     onMinutes: (Int) -> Unit,
     onStart: () -> Unit,
     onSave: () -> Unit,
+    onAskStop: () -> Unit,
+    onKeep: () -> Unit,
     onStop: () -> Unit,
     onSettings: () -> Unit,
     onRename: (Uri, String) -> Unit,
 ) = MaterialTheme(colorScheme = Colors) {
+    if (state.askingStop) {
+        AlertDialog(
+            onDismissRequest = onKeep,
+            title = { Text(stringResource(R.string.ask_stop)) },
+            text = { Text(stringResource(R.string.ask_stop_help)) },
+            confirmButton = { TextButton(onStop) { Text(stringResource(R.string.stop)) } },
+            dismissButton = { TextButton(onKeep) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     Surface(Modifier.fillMaxSize()) {
         Column(
             Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -86,7 +99,7 @@ fun CatchScreen(
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, color = Orange)
             Status(state)
             if (state.phase == Phase.CATCHING || state.phase == Phase.STOPPED) {
-                Running(state, onSave, onStop)
+                Running(state, onSave, onAskStop)
             } else if (state.phase != Phase.STOPPING) {
                 Ready(minutes, choices, refused, onMinutes, onStart, onSettings)
             }
@@ -170,7 +183,7 @@ private fun Ready(
 }
 
 @Composable
-private fun Running(state: CatchState, onSave: () -> Unit, onStop: () -> Unit) {
+private fun Running(state: CatchState, onSave: () -> Unit, onAskStop: () -> Unit) {
     Meters(state)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LinearProgressIndicator(
@@ -186,7 +199,7 @@ private fun Running(state: CatchState, onSave: () -> Unit, onStop: () -> Unit) {
     Button(onSave, Modifier.fillMaxWidth().height(72.dp)) {
         Text(stringResource(R.string.save), style = MaterialTheme.typography.titleLarge)
     }
-    OutlinedButton(onStop, Modifier.fillMaxWidth()) { Text(stringResource(R.string.stop)) }
+    OutlinedButton(onAskStop, Modifier.fillMaxWidth()) { Text(stringResource(R.string.stop)) }
     Text(
         stringResource(R.string.running_help, FOLDER),
         style = MaterialTheme.typography.bodySmall,

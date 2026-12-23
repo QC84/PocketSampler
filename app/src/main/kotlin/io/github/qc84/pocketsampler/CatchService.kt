@@ -65,6 +65,8 @@ class CatchService : Service() {
             ACTION_START -> start(intent)
             ACTION_SAVE -> save()
             ACTION_RENAME -> rename(intent)
+            ACTION_ASK_STOP -> askStop(true)
+            ACTION_KEEP -> askStop(false)
             ACTION_STOP -> stop()
         }
         // A tap on an old notification may start us with nothing to do.
@@ -72,9 +74,17 @@ class CatchService : Service() {
         return START_NOT_STICKY // the sound would be gone anyway
     }
 
+    /** Stop empties the buffer, so it is asked first. A notification can only ask with its own buttons. */
+    private fun askStop(asking: Boolean) {
+        Catch.changes.update {
+            val running = it.phase == Phase.CATCHING || it.phase == Phase.STOPPED
+            it.copy(askingStop = asking && running)
+        }
+    }
+
     /** A save that has begun goes to its end first: without us, Android may freeze the app. */
     private fun stop() {
-        Catch.changes.update { if (it.phase == Phase.OFF) it else it.copy(phase = Phase.STOPPING) }
+        Catch.changes.update { if (it.phase == Phase.OFF) it else it.copy(phase = Phase.STOPPING, askingStop = false) }
         stopCatching()
         saver.execute { stopSelf() }
     }
@@ -223,7 +233,7 @@ class CatchService : Service() {
     private suspend fun keepNotificationUpToDate() {
         val manager = getSystemService(NotificationManager::class.java)
         Catch.state
-            .distinctUntilChangedBy { listOf(it.phase, it.verdict == Verdict.SILENT, it.save) }
+            .distinctUntilChangedBy { listOf(it.phase, it.verdict == Verdict.SILENT, it.save, it.askingStop) }
             .filter { it.phase != Phase.OFF }
             .collect { manager.notify(NOTIFICATION_ID, notification(it)) }
     }
@@ -241,7 +251,7 @@ class CatchService : Service() {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
-        val text = saveText(this, state.save) ?: when {
+        val text = if (state.askingStop) getString(R.string.ask_stop_help) else saveText(this, state.save) ?: when {
             state.phase == Phase.STOPPED -> getString(R.string.stopped_help)
             state.phase == Phase.STOPPING -> getString(R.string.stopping_help)
             state.verdict == Verdict.SILENT -> getString(R.string.silent_help)
@@ -249,7 +259,7 @@ class CatchService : Service() {
         }
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(statusTitle(state)))
+            .setContentTitle(getString(if (state.askingStop) R.string.ask_stop else statusTitle(state)))
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(open)
@@ -257,9 +267,13 @@ class CatchService : Service() {
             .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC) // Save works on the lock screen too
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(button(R.string.save, ACTION_SAVE))
+        if (state.askingStop) {
+            return builder.addAction(button(R.string.stop, ACTION_STOP))
+                .addAction(button(R.string.cancel, ACTION_KEEP)).build()
+        }
+        builder.addAction(button(R.string.save, ACTION_SAVE))
         (state.save as? Save.Done)?.let { builder.addAction(renameButton(it.file)) }
-        return builder.addAction(button(R.string.stop, ACTION_STOP)).build()
+        return builder.addAction(button(R.string.stop, ACTION_ASK_STOP)).build()
     }
 
     private fun button(label: Int, action: String): Notification.Action {
@@ -282,6 +296,8 @@ class CatchService : Service() {
 
     companion object {
         const val ACTION_SAVE = "save"
+        const val ACTION_ASK_STOP = "ask-stop"
+        const val ACTION_KEEP = "keep"
         const val ACTION_STOP = "stop"
         private const val ACTION_START = "start"
         private const val ACTION_RENAME = "rename"

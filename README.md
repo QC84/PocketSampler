@@ -39,7 +39,7 @@ Opening the APK on the phone may work too, but it failed on the phone used for t
 The files are in `Music/PocketSampler/Raw`: 24-bit, stereo, 48 kHz. An existing file is
 never replaced: if a name is taken, `-2` is added. Spaces become `-`, like in scarve.
 
-**Stop** forgets the sound that isn't saved. A save that has begun goes to its end.
+**Stop** empties the buffer, so PocketSampler asks first. A save that has begun goes to its end.
 
 The meters work like those of `scatch monitor`: up at once, then down at 20 dB per
 second. The white marker shows the latest peak, and **CLIP** stays red for 2 seconds
@@ -69,6 +69,15 @@ silent for PocketSampler, which then says **Nothing to hear** after 5 seconds.
 About 17 MB per minute, so 165 MB for 10 minutes. The lengths offered never take
 more than half of what Android allows the app. While it runs, the screen shows what the
 whole app really uses, also in percent of the phone's memory.
+
+### Leaving it on for hours
+
+The memory doesn't grow: the oldest sound is dropped as the new one comes in, and
+nothing is written on the phone until you press **Save**. What to know:
+
+- it uses some battery, even when nothing plays, because the phone can't fully sleep;
+- Android may close it if memory runs short, and the buffer is then lost. So save
+  soon after hearing something good.
 
 ## How it works
 

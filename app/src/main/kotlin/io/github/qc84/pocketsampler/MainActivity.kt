@@ -66,6 +66,8 @@ class MainActivity : ComponentActivity() {
                 },
                 onStart = ::start,
                 onSave = { startService(CatchService.intent(this, CatchService.ACTION_SAVE)) },
+                onAskStop = { startService(CatchService.intent(this, CatchService.ACTION_ASK_STOP)) },
+                onKeep = { startService(CatchService.intent(this, CatchService.ACTION_KEEP)) },
                 onStop = { startService(CatchService.intent(this, CatchService.ACTION_STOP)) },
                 onSettings = ::openSettings,
                 onRename = { file, name -> Catch.rename(this, file, name) },

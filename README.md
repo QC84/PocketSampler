@@ -3,9 +3,10 @@
 Keeps the last few minutes of whatever your phone is playing in memory. When you
 hear something worth keeping, press **Save**: the sound becomes a FLAC file.
 
-It brings [scatch](https://github.com/QC84/sample-catcher) to Android. Cutting the
-recordings into tagged samples, like
-[scarve](https://github.com/QC84/sample-carver) does, comes next.
+Then cut samples from it with your fingers, and save them as files of their own.
+
+It brings [scatch](https://github.com/QC84/sample-catcher) and
+[scarve](https://github.com/QC84/sample-carver) to Android. Tags come later.
 
 Made for a Google Pixel 4 XL with Android 13. It needs Android 13 or later.
 
@@ -48,6 +49,37 @@ The meters work like those of `scatch monitor`: up at once, then down at 20 dB p
 second. The white marker shows the latest peak, and **CLIP** stays red for 2 seconds
 after the loudest level a file can hold.
 
+### Cutting samples
+
+Press **Cut samples**, at the top, then a capture. **Open a file** opens any other FLAC file,
+mono or stereo. You need it for captures made before the app was last reinstalled:
+Android no longer shows them to PocketSampler, but they are still on the phone.
+
+The strip at the top is the whole recording, with a frame around the part shown below.
+
+| Do this | To |
+|---|---|
+| Drag the **Start** or **End** line | Move that marker. The orange one is selected. It stays in the first third of the screen (End: the last third) and the sound slides under it, so you see what matters |
+| Drag anywhere else, or on the strip | Scroll |
+| Pinch | Zoom |
+| Tap between the markers | Put the play cursor there, the white line with a triangle |
+| Tap or hold **◀ ▶** | Move the selected marker a little. The further you zoom in, the finer it is |
+| Tap or hold **− +** | Zoom around the selected marker, down to single values of the sound |
+| Tap **Start** or **End** under the waves | Select that marker, and go to it |
+| **Play** | Listen to the sample, from Start |
+| **Shift** | Hold it, or tap it to keep it on: **Play** starts from the cursor, and **◀ ▶ − +** go 10 times slower |
+| **Loop** | Play it again and again. Works while it plays too |
+| **Save this sample** | Choose a name and save |
+
+- While it plays, the markers can't move. The sound stops when you leave the app.
+- Other apps make a pause while you listen, except while catching: that would leave a
+  hole in the buffer. What you play in PocketSampler is never caught.
+- The samples are in `Music/PocketSampler/Samples`, as 24-bit FLAC files with exactly
+  the sound you heard: no fade, and the markers never snap. The capture isn't changed.
+- Closing a recording forgets its markers.
+- An open recording is unpacked in temporary storage, not in memory. That takes about
+  17 MB per minute, given back when you close it.
+
 ### Which apps can be recorded
 
 Each app decides, and Android gives no way around it. An app that refuses is
@@ -87,10 +119,14 @@ nothing is written on the phone until you press **Save**. What to know:
 ```
 other apps ──► CatchService ──► Ring (the last minutes, in memory)
 Save       ──► Ring.snapshot() ──► Flac ──► Music/PocketSampler/Raw
+
+a capture  ──► Unflac ──► Recording (a temporary file, and a summary to draw)
+Play       ──► the slice ──► Player
+Save       ──► the slice ──► Flac ──► Music/PocketSampler/Samples
 ```
 
 The code in `app/src/main/kotlin/` is commented for learning. Start with
-`CatchService.kt`.
+`CatchService.kt` for catching, and `Carving.kt` for cutting.
 
 ## Build it yourself
 

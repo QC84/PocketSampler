@@ -53,10 +53,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private val Orange = Color(0xFFFF9F43) // the selected marker's colour in scarve
-private val Green = Color(0xFF4CAF7A)
-private val Yellow = Color(0xFFE8C547)
-private val Red = Color(0xFFE5534B)
+val Orange = Color(0xFFFF9F43) // the selected marker's colour in scarve
+val Green = Color(0xFF4CAF7A)
+val Yellow = Color(0xFFE8C547)
+val Red = Color(0xFFE5534B)
 private val Colors = darkColorScheme(
     primary = Orange,
     onPrimary = Color(0xFF1B1206),
@@ -66,6 +66,11 @@ private val Colors = darkColorScheme(
     surface = Color(0xFF14161A),
     surfaceVariant = Color(0xFF2A2E35),
 )
+
+@Composable
+fun AppTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = Colors) {
+    Surface(Modifier.fillMaxSize(), content = content)
+}
 
 @Composable
 fun CatchScreen(
@@ -81,7 +86,8 @@ fun CatchScreen(
     onStop: () -> Unit,
     onSettings: () -> Unit,
     onRename: (Uri, String) -> Unit,
-) = MaterialTheme(colorScheme = Colors) {
+    onCaptures: () -> Unit,
+) {
     if (state.askingStop) {
         AlertDialog(
             onDismissRequest = onKeep,
@@ -91,24 +97,28 @@ fun CatchScreen(
             dismissButton = { TextButton(onKeep) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    Surface(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, color = Orange)
-            Status(state)
-            if (state.phase == Phase.CATCHING || state.phase == Phase.STOPPED) {
-                Running(state, onSave, onAskStop)
-            } else if (state.phase != Phase.STOPPING) {
-                Ready(minutes, choices, refused, onMinutes, onStart, onSettings)
-            }
-            saveText(LocalContext.current, state.save)?.let {
-                val failed = state.save is Save.Failed || (state.save as? Save.Done)?.renameFailed == true
-                Text(it, color = if (failed) Red else Green)
-            }
-            (state.save as? Save.Done)?.let { Rename(it, onRename) }
+    Column(
+        Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.app_name), Modifier.weight(1f),
+                style = MaterialTheme.typography.titleLarge, color = Orange,
+            )
+            OutlinedButton(onCaptures) { Text(stringResource(R.string.cut)) }
         }
+        Status(state)
+        if (state.phase == Phase.CATCHING || state.phase == Phase.STOPPED) {
+            Running(state, onSave, onAskStop)
+        } else if (state.phase != Phase.STOPPING) {
+            Ready(minutes, choices, refused, onMinutes, onStart, onSettings)
+        }
+        saveText(LocalContext.current, state.save)?.let {
+            val failed = state.save is Save.Failed || (state.save as? Save.Done)?.renameFailed == true
+            Text(it, color = if (failed) Red else Green)
+        }
+        (state.save as? Save.Done)?.let { Rename(it, onRename) }
     }
 }
 
@@ -201,7 +211,7 @@ private fun Running(state: CatchState, onSave: () -> Unit, onAskStop: () -> Unit
     }
     OutlinedButton(onAskStop, Modifier.fillMaxWidth()) { Text(stringResource(R.string.stop)) }
     Text(
-        stringResource(R.string.running_help, FOLDER),
+        stringResource(R.string.running_help, RAW),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

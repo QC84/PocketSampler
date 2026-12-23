@@ -46,4 +46,30 @@
     <string name="nothing_yet">Il n\'y a encore rien à enregistrer.</string>
     <string name="no_space">Pas enregistré : le téléphone est plein. Libère de la place, puis réessaie. Le son est toujours en mémoire.</string>
     <string name="save_failed">Pas enregistré : le fichier n\'a pas pu être écrit. Réessaie. Le son est toujours en mémoire.</string>
+
+    <string name="cut">Découper des samples</string>
+    <string name="captures">Tes captures</string>
+    <string name="back">Retour</string>
+    <string name="open_file">Ouvrir un fichier</string>
+    <string name="open_file_help">N\'importe quel fichier FLAC. Android ne liste pas les captures faites avant la dernière réinstallation de l\'app : ouvre-les ici.</string>
+    <string name="no_captures">Aucune capture pour l\'instant.</string>
+    <string name="opening">Ouverture…</string>
+    <string name="not_sound">Impossible d\'ouvrir ce fichier : ce n\'est pas un son FLAC, ou il est abîmé.</string>
+    <string name="no_space_to_open">Pas assez de place pour l\'ouvrir. Il faut environ 17 Mo par minute, rendus à la fermeture. Libère de la place, puis réessaie.</string>
+    <string name="cant_open">Impossible de lire ce fichier. Il a peut-être été supprimé.</string>
+    <string name="cut_short">La fin de ce fichier est abîmée. Ce qui a pu être lu est ici.</string>
+    <string name="marker_start">Début %1$s</string>
+    <string name="marker_end">Fin %1$s</string>
+    <string name="earlier">Reculer le marqueur</string>
+    <string name="later">Avancer le marqueur</string>
+    <string name="zoom_in">Zoomer</string>
+    <string name="zoom_out">Dézoomer</string>
+    <string name="play">Écouter</string>
+    <string name="play_from_cursor">Écouter du curseur</string>
+    <string name="stop_playing">Stop</string>
+    <string name="loop">Boucle</string>
+    <string name="cant_play">Impossible de jouer le son. Réessaie.</string>
+    <string name="save_sample">Enregistrer ce sample</string>
+    <string name="no_space_for_sample">Pas enregistré : le téléphone est plein. Libère de la place, puis réessaie. Tes marqueurs sont toujours là.</string>
+    <string name="sample_failed">Pas enregistré : le fichier n\'a pas pu être écrit. Réessaie. Tes marqueurs sont toujours là.</string>
 </resources>

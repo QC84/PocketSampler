@@ -5,6 +5,18 @@ const val CHANNELS = 2
 const val SAMPLE_BYTES = 3
 const val FRAME_BYTES = CHANNELS * SAMPLE_BYTES
 
+/** Some sound that can be written to a file: from the buffer, or from a recording. */
+interface Sound {
+    /** In frames. */
+    val size: Int
+
+    /** Copies [count] frames, from [first] on. Several threads may do it at once. */
+    fun read(first: Int, left: IntArray, right: IntArray, count: Int)
+
+    /** Gives all the sound to [use], as raw bytes, in order: bytes, where to start, how many. */
+    fun forEachPart(use: (ByteArray, Int, Int) -> Unit)
+}
+
 /**
  * Keeps the last [capacity] frames of sound in memory.
  *
@@ -42,10 +54,8 @@ class Ring(val capacity: Int, private val blockFrames: Int) {
             val block = blocks.last()
             var at = inLast * FRAME_BYTES
             for (channel in 0 until CHANNELS) {
-                val value = to24Bits(sound[frame * CHANNELS + channel])
-                block[at++] = value.toByte()
-                block[at++] = (value shr 8).toByte()
-                block[at++] = (value shr 16).toByte()
+                put24Bits(to24Bits(sound[frame * CHANNELS + channel]), block, at)
+                at += SAMPLE_BYTES
             }
             inLast++
         }
@@ -63,20 +73,24 @@ class Snapshot(
     private val blocks: List<ByteArray>,
     private val blockFrames: Int,
     private val skipped: Int,
-    val size: Int,
-) {
+    override val size: Int,
+) : Sound {
+    override fun read(first: Int, left: IntArray, right: IntArray, count: Int) {
+        for (i in 0 until count) {
+            left[i] = sample(first + i, 0)
+            right[i] = sample(first + i, 1)
+        }
+    }
+
     /** One value, from -2^23 to 2^23 - 1. */
     fun sample(frame: Int, channel: Int): Int {
         val position = skipped + frame
         val block = blocks[position / blockFrames]
         val at = (position % blockFrames * CHANNELS + channel) * SAMPLE_BYTES
-        return (block[at].toInt() and 0xFF) or
-            ((block[at + 1].toInt() and 0xFF) shl 8) or
-            (block[at + 2].toInt() shl 16) // keeps the sign
+        return from24Bits(block, at)
     }
 
-    /** Gives all the sound to [use], as raw bytes, in order: bytes, where to start, how many. */
-    fun forEachPart(use: (ByteArray, Int, Int) -> Unit) {
+    override fun forEachPart(use: (ByteArray, Int, Int) -> Unit) {
         var frame = skipped
         val end = skipped + size
         while (frame < end) {
@@ -86,6 +100,18 @@ class Snapshot(
             frame += count
         }
     }
+}
+
+/** The value stored in 3 bytes, the lowest first. */
+fun from24Bits(bytes: ByteArray, at: Int): Int =
+    (bytes[at].toInt() and 0xFF) or
+        ((bytes[at + 1].toInt() and 0xFF) shl 8) or
+        (bytes[at + 2].toInt() shl 16) // keeps the sign
+
+fun put24Bits(value: Int, bytes: ByteArray, at: Int) {
+    bytes[at] = value.toByte()
+    bytes[at + 1] = (value shr 8).toByte()
+    bytes[at + 2] = (value shr 16).toByte()
 }
 
 fun to24Bits(value: Float): Int {

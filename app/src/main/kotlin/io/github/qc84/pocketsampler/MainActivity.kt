@@ -12,9 +12,11 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,14 +25,23 @@ import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 private const val MINUTES = "minutes"
+private val FLAC_TYPES = arrayOf("audio/flac", "audio/x-flac") // apps don't agree on its name
 
 /**
- * Asks for what Android requires, in this order: the permissions (once), then
+ * Shows the screens: [CatchScreen], and those for cutting, whose state is in [Carving].
+ *
+ * For catching, it asks for what Android requires, in this order: the permissions (once), then
  * the consent to record (at every start), then hands it to [CatchService].
  */
 class MainActivity : ComponentActivity() {
     private var minutes by mutableIntStateOf(0) // 0: not chosen yet, there is no guessed default
     private var refused by mutableStateOf(false)
+
+    private val carving by viewModels<Carving>()
+
+    private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { file ->
+        if (file != null) carving.open(file)
+    }
 
     private val askPermissions =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -55,29 +66,50 @@ class MainActivity : ComponentActivity() {
         minutes = getPreferences(MODE_PRIVATE).getInt(MINUTES, 0)
         setContent {
             val state by Catch.state.collectAsStateWithLifecycle()
-            CatchScreen(
-                state = state,
-                minutes = minutes,
-                choices = bufferChoices(Runtime.getRuntime().maxMemory()),
-                refused = refused,
-                onMinutes = {
-                    minutes = it
-                    getPreferences(MODE_PRIVATE).edit { putInt(MINUTES, it) }
-                },
-                onStart = ::start,
-                onSave = { startService(CatchService.intent(this, CatchService.ACTION_SAVE)) },
-                onAskStop = { startService(CatchService.intent(this, CatchService.ACTION_ASK_STOP)) },
-                onKeep = { startService(CatchService.intent(this, CatchService.ACTION_KEEP)) },
-                onStop = { startService(CatchService.intent(this, CatchService.ACTION_STOP)) },
-                onSettings = ::openSettings,
-                onRename = { file, name -> Catch.rename(this, file, name) },
-            )
+            AppTheme {
+                BackHandler(carving.stage != Stage.Catching, carving::back)
+                when (val stage = carving.stage) {
+                    Stage.Catching -> CatchScreen(
+                        state = state,
+                        minutes = minutes,
+                        choices = bufferChoices(Runtime.getRuntime().maxMemory()),
+                        refused = refused,
+                        onMinutes = {
+                            minutes = it
+                            getPreferences(MODE_PRIVATE).edit { putInt(MINUTES, it) }
+                        },
+                        onStart = ::start,
+                        onSave = { startService(CatchService.intent(this, CatchService.ACTION_SAVE)) },
+                        onAskStop = { startService(CatchService.intent(this, CatchService.ACTION_ASK_STOP)) },
+                        onKeep = { startService(CatchService.intent(this, CatchService.ACTION_KEEP)) },
+                        onStop = { startService(CatchService.intent(this, CatchService.ACTION_STOP)) },
+                        onSettings = ::openSettings,
+                        onRename = { file, name -> Catch.rename(this, file, name) },
+                        onCaptures = carving::choose,
+                    )
+                    Stage.Choosing -> ChooseScreen(
+                        captures = carving.captures,
+                        onOpen = { carving.open(it.file, it.name) },
+                        onPick = { pickFile.launch(FLAC_TYPES) },
+                        onBack = carving::back,
+                    )
+                    is Stage.Opening, is Stage.CantOpen -> OpeningScreen(stage, carving.progress, carving::back)
+                    is Stage.Cutting -> CarveScreen(carving, stage.recording, carving::back)
+                }
+            }
         }
     }
 
     override fun onResume() {
         super.onResume()
         if (allowed(Manifest.permission.RECORD_AUDIO)) refused = false
+        carving.refresh()
+    }
+
+    /** Another app is on the screen, or a call. Turning the phone doesn't count. */
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) carving.stopPlaying()
     }
 
     private fun start() {

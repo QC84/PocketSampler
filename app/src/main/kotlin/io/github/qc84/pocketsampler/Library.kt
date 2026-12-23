@@ -1,11 +1,14 @@
 package io.github.qc84.pocketsampler
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.ContentValues
 import android.net.Uri
 import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.system.ErrnoException
+import android.system.OsConstants
 import android.util.Log
 import java.io.BufferedOutputStream
 import java.io.IOException
@@ -14,32 +17,40 @@ import java.time.format.DateTimeFormatter
 
 const val TAG = "PocketSampler" // in logcat
 
-/** Where the files go. Other apps, and a computer over USB, can see them there. */
-val FOLDER = "${Environment.DIRECTORY_MUSIC}/PocketSampler/Raw"
+/** Where the files go: what was caught, and what was cut from it. Other apps, and a computer over USB, see them there. */
+val RAW = "${Environment.DIRECTORY_MUSIC}/PocketSampler/Raw"
+val SAMPLES = "${Environment.DIRECTORY_MUSIC}/PocketSampler/Samples"
 
 private const val MAX_NAME_BYTES = 200 // Android allows 255; this leaves room for "-2.flac"
 
 fun defaultName(time: LocalDateTime): String =
     "catch-${time.format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))}"
 
+/** The recording and the position: "catch-20261223-201500-1m13s", like in scarve. */
+fun sampleName(recording: String, seconds: Int): String =
+    "$recording-${seconds / 60}m${(seconds % 60).toString().padStart(2, '0')}s"
+
 /**
- * Write [sound] as a new file.
+ * Write [sound] as a new file in [folder]. [name] is a [safeName].
  *
  * Android hides the file until it is complete ("pending"), and gives it another
  * name if this one is taken: nothing is ever overwritten.
  */
-fun saveCatch(resolver: ContentResolver, sound: Snapshot, rate: Int, name: String): Save.Done {
+fun saveSound(
+    resolver: ContentResolver, sound: Sound, rate: Int, folder: String, name: String,
+    tags: Map<String, String> = emptyMap(),
+): Save.Done {
     val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     val file = resolver.insert(collection, ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, "$name.flac")
         put(MediaStore.MediaColumns.MIME_TYPE, "audio/flac")
-        put(MediaStore.MediaColumns.RELATIVE_PATH, FOLDER)
+        put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
         put(MediaStore.MediaColumns.IS_PENDING, 1)
     }) ?: throw IOException("Android gave no place for the file")
     val begun = SystemClock.elapsedRealtime()
     try {
         val stream = resolver.openOutputStream(file) ?: throw IOException("can't open $file")
-        BufferedOutputStream(stream).use { Flac.write(sound, rate, emptyMap(), it) }
+        BufferedOutputStream(stream).use { Flac.write(sound, rate, tags, it) }
         val written = SystemClock.elapsedRealtime()
         resolver.update(file, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         val done = SystemClock.elapsedRealtime()
@@ -49,14 +60,22 @@ fun saveCatch(resolver: ContentResolver, sound: Snapshot, rate: Int, name: Strin
         runCatching { resolver.delete(file, null, null) }
         throw e
     }
-    return Save.Done(file, nameOf(resolver, file) ?: name)
+    var given = nameOf(resolver, file) ?: name
+    // Taken: Android wrote "kick (1)". We prefer "kick-2". If it can't be done, the file is still fine.
+    if (given.startsWith("$name (")) {
+        given = runCatching { renameFile(resolver, file, name, folder) }.getOrNull() ?: nameOf(resolver, file) ?: given
+    }
+    return Save.Done(file, given)
 }
+
+fun diskFull(e: Throwable): Boolean =
+    generateSequence(e) { it.cause }.any { it is NoSpace || (it is ErrnoException && it.errno == OsConstants.ENOSPC) }
 
 /**
  * Give [file] the name that was typed, or that name with "-2", "-3"... if it is taken.
  * Returns the name it has now.
  */
-fun renameFile(resolver: ContentResolver, file: Uri, wanted: String): String {
+fun renameFile(resolver: ContentResolver, file: Uri, wanted: String, folder: String = RAW): String {
     val before = nameOf(resolver, file) ?: throw IOException("$file is gone")
     val base = safeName(wanted)
     if (base.isEmpty()) return before
@@ -64,7 +83,7 @@ fun renameFile(resolver: ContentResolver, file: Uri, wanted: String): String {
     for (number in 1..99) {
         val name = if (number == 1) base else "$base-$number"
         if (name == before) return before
-        if (taken(resolver, name)) continue
+        if (taken(resolver, name, folder)) continue
         try {
             val values = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, "$name.flac") }
             if (resolver.update(file, values, null, null) != 1) continue
@@ -80,17 +99,47 @@ fun renameFile(resolver: ContentResolver, file: Uri, wanted: String): String {
     throw IOException("Android refused every name", refusal)
 }
 
+/** A file that can be opened for cutting. */
+data class Capture(val file: Uri, val name: String, val seconds: Int, val saved: Long)
+
+/**
+ * What was caught, the newest first. Android only shows us the files that this
+ * installation of the app made: the others must be opened with Android's file picker.
+ */
+fun captures(resolver: ContentResolver): List<Capture> {
+    val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    val columns = arrayOf(
+        MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME,
+        MediaStore.MediaColumns.DURATION, MediaStore.MediaColumns.DATE_ADDED,
+    )
+    val found = mutableListOf<Capture>()
+    resolver.query(
+        collection, columns, "${MediaStore.MediaColumns.RELATIVE_PATH} = ?", arrayOf("$RAW/"),
+        "${MediaStore.MediaColumns.DATE_ADDED} DESC",
+    )?.use {
+        while (it.moveToNext()) {
+            found += Capture(
+                ContentUris.withAppendedId(collection, it.getLong(0)),
+                it.getString(1).removeSuffix(".flac"),
+                (it.getLong(2) / 1000).toInt(),
+                it.getLong(3) * 1000,
+            )
+        }
+    }
+    return found
+}
+
 /** Without ".flac". */
-private fun nameOf(resolver: ContentResolver, file: Uri): String? =
+fun nameOf(resolver: ContentResolver, file: Uri): String? =
     resolver.query(file, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
         ?.use { if (it.moveToFirst()) it.getString(0) else null }
         ?.removeSuffix(".flac")
 
-private fun taken(resolver: ContentResolver, name: String): Boolean {
+private fun taken(resolver: ContentResolver, name: String, folder: String): Boolean {
     val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     val where = "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
     return resolver.query(
-        collection, arrayOf(MediaStore.MediaColumns._ID), where, arrayOf("$FOLDER/", "$name.flac"), null,
+        collection, arrayOf(MediaStore.MediaColumns._ID), where, arrayOf("$folder/", "$name.flac"), null,
     )?.use { it.count > 0 } ?: false
 }
 

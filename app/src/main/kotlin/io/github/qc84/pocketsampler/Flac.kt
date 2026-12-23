@@ -34,7 +34,7 @@ object Flac {
     private const val LEFT_RIGHT = 1
     private const val MID_SIDE = 10
 
-    fun write(sound: Snapshot, rate: Int, tags: Map<String, String>, out: OutputStream) {
+    fun write(sound: Sound, rate: Int, tags: Map<String, String>, out: OutputStream) {
         out.write("fLaC".toByteArray())
         out.write(streamInfo(sound, rate))
         out.write(comments(tags))
@@ -55,16 +55,13 @@ object Flac {
     }
 
     /** The blocks from frame [first], up to the next part. */
-    private fun part(sound: Snapshot, first: Int): Bits {
+    private fun part(sound: Sound, first: Int): Bits {
         val left = IntArray(BLOCK)
         val right = IntArray(BLOCK)
         val bits = Bits()
         for (start in first until minOf(first + PART, sound.size) step BLOCK) {
             val size = minOf(BLOCK, sound.size - start)
-            for (i in 0 until size) {
-                left[i] = sound.sample(start + i, 0)
-                right[i] = sound.sample(start + i, 1)
-            }
+            sound.read(start, left, right, size)
             frame(bits, start / BLOCK, left, right, size)
         }
         return bits
@@ -78,7 +75,7 @@ object Flac {
         return bits.toByteArray() + content.toByteArray()
     }
 
-    private fun streamInfo(sound: Snapshot, rate: Int): ByteArray {
+    private fun streamInfo(sound: Sound, rate: Int): ByteArray {
         val bits = Bits()
         bits.put(BLOCK, 16)
         bits.put(BLOCK, 16)
@@ -94,7 +91,7 @@ object Flac {
     }
 
     /** The sound's fingerprint: players and `flac -t` can check the file with it. */
-    private fun md5(sound: Snapshot): ByteArray {
+    private fun md5(sound: Sound): ByteArray {
         val digest = MessageDigest.getInstance("MD5")
         sound.forEachPart(digest::update) // in memory, it already has the format that MD5 wants
         return digest.digest()
@@ -251,27 +248,10 @@ object Flac {
     private fun zigzag(value: Int) = (value shl 1) xor (value shr 31)
 
     private val CRC8 = IntArray(256) { crcEntry(it, 8, 0x07) }
-    private val CRC16 = IntArray(256) { crcEntry(it, 16, 0x8005) }
-
-    private fun crcEntry(byte: Int, width: Int, polynomial: Int): Int {
-        var crc = byte shl (width - 8)
-        repeat(8) {
-            crc = if (crc and (1 shl (width - 1)) != 0) (crc shl 1) xor polynomial else crc shl 1
-        }
-        return crc and ((1 shl width) - 1)
-    }
 
     private fun crc8(bytes: ByteArray, start: Int, end: Int): Int {
         var crc = 0
         for (i in start until end) crc = CRC8[crc xor (bytes[i].toInt() and 0xFF)]
-        return crc
-    }
-
-    private fun crc16(bytes: ByteArray, start: Int, end: Int): Int {
-        var crc = 0
-        for (i in start until end) {
-            crc = ((crc shl 8) and 0xFFFF) xor CRC16[(crc shr 8) xor (bytes[i].toInt() and 0xFF)]
-        }
         return crc
     }
 
@@ -312,4 +292,23 @@ object Flac {
 
         fun toByteArray() = bytes.copyOf(length)
     }
+}
+
+private val CRC16 = IntArray(256) { crcEntry(it, 16, 0x8005) }
+
+private fun crcEntry(byte: Int, width: Int, polynomial: Int): Int {
+    var crc = byte shl (width - 8)
+    repeat(8) {
+        crc = if (crc and (1 shl (width - 1)) != 0) (crc shl 1) xor polynomial else crc shl 1
+    }
+    return crc and ((1 shl width) - 1)
+}
+
+/** A checksum: a damaged block almost never has the right one. [Unflac] uses it too. */
+internal fun crc16(bytes: ByteArray, start: Int, end: Int): Int {
+    var crc = 0
+    for (i in start until end) {
+        crc = ((crc shl 8) and 0xFFFF) xor CRC16[(crc shr 8) xor (bytes[i].toInt() and 0xFF)]
+    }
+    return crc
 }

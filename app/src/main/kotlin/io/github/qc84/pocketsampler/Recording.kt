@@ -9,6 +9,10 @@ import java.io.RandomAccessFile
 /** The phone is too full to open or save something. */
 class NoSpace : IOException("not enough space")
 
+/** Its summary for drawing would take too much memory. */
+class TooLong : IOException("too long")
+
+private const val MAX_FRAMES = 1 shl 29 // 3 hours at 48 kHz: 67 MB of peaks
 private const val SPARE = 200L * 1024 * 1024 // never fill the phone completely
 private const val FINE = 64 // frames summed up by one pair of peaks
 private const val COARSE = 32 // fine blocks in a coarse one, used to draw a long recording
@@ -164,7 +168,7 @@ class Recording private constructor(
         @Suppress("UsableSpace") // Android could empty other apps' caches for us: not worth asking
         fun open(input: InputStream, name: String, folder: File, progress: (Float) -> Boolean): Recording? {
             val flac = Unflac(input)
-            if (flac.length > Int.MAX_VALUE) throw NotFlac("too long")
+            if (flac.length > MAX_FRAMES) throw TooLong()
             if (folder.usableSpace < flac.length * FRAME_BYTES + SPARE) throw NoSpace()
             val temporary = File.createTempFile("carve", null, folder)
             val file = RandomAccessFile(temporary, "rw")
@@ -177,6 +181,9 @@ class Recording private constructor(
                 var wanted = true
                 flac.read { left, right, count ->
                     if (bytes.size < count * FRAME_BYTES) bytes = ByteArray(count * FRAME_BYTES)
+                    if (count > MAX_FRAMES - size) throw TooLong()
+                    // The file didn't say how long it is, so this wasn't checked before.
+                    if (flac.length == 0L && folder.usableSpace < SPARE) throw NoSpace()
                     var at = 0
                     for (i in 0 until count) {
                         put24Bits(left[i], bytes, at)
@@ -185,7 +192,7 @@ class Recording private constructor(
                     }
                     file.write(bytes, 0, at)
                     fine.add(left, right, count)
-                    size = Math.addExact(size, count)
+                    size += count
                     wanted = progress(if (flac.length > 0) size.toFloat() / flac.length else 0f)
                     wanted
                 }

@@ -71,14 +71,15 @@ The strip at the top is the whole recording, with a frame around the part shown 
 | **Loop** | Play it again and again. Works while it plays too |
 | **Save this sample** | Choose a name and save |
 
-- While it plays, the markers can't move. The sound stops when you leave the app.
+- While it plays, the markers can't move, and the screen stays on. The sound stops when you
+  leave the app, when the phone rings, or when the headphones are unplugged.
 - Other apps make a pause while you listen, except while catching: that would leave a
   hole in the buffer. What you play in PocketSampler is never caught.
 - The samples are in `Music/PocketSampler/Samples`, as 24-bit FLAC files with exactly
   the sound you heard: no fade, and the markers never snap. The capture isn't changed.
 - Closing a recording forgets its markers.
 - An open recording is unpacked in temporary storage, not in memory. That takes about
-  17 MB per minute, given back when you close it.
+  17 MB per minute, given back when you close it. It can last 3 hours at most.
 
 ### Which apps can be recorded
 
@@ -97,6 +98,8 @@ silent for PocketSampler, which then says **Nothing to hear** after 5 seconds.
   the screen: what was caught before is kept, and can still be saved.
 - **A save fails**, for example because the phone is full: no half-written file is
   left, and the sound is still in memory. Try again.
+- **The phone is locked**, on newer versions of Android than 13: they end the recording by
+  themselves then. The Pixel 4 XL, with Android 13, isn't concerned.
 - **Android closes PocketSampler**, or the phone restarts: the sound in memory is lost.
 
 ### Memory

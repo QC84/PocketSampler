@@ -46,6 +46,7 @@
     <string name="rename">Rename</string>
     <string name="ok" translatable="false">OK</string>
     <string name="rename_failed">Not renamed: Android refused this name. The file is still here: Internal storage/%1$s</string>
+    <string name="rename_gone">This file doesn\'t exist any more: it was deleted or moved. It was: Internal storage/%1$s</string>
     <string name="nothing_yet">There is nothing to save yet.</string>
     <string name="no_space">Not saved: the phone is full. Free some space, then save again. The sound is still in memory.</string>
     <string name="save_failed">Not saved: the file couldn\'t be written. Try again. The sound is still in memory.</string>
@@ -58,6 +59,7 @@
     <string name="no_captures">No captures yet.</string>
     <string name="opening">Opening…</string>
     <string name="not_sound">This file can\'t be opened: it isn\'t a FLAC sound file, or it is damaged.</string>
+    <string name="too_long">This recording is too long to be cut here: 3 hours at most.</string>
     <string name="no_space_to_open">Not enough free space to open this. It takes about 17 MB per minute, given back when you close it. Free some space, then try again.</string>
     <string name="cant_open">This file can\'t be read. It may have been deleted.</string>
     <string name="cut_short">The end of this file is damaged. What could be read is here.</string>

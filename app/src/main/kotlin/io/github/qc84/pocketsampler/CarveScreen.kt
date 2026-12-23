@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -140,6 +141,7 @@ fun OpeningScreen(stage: Stage, progress: Float, onBack: () -> Unit) = Column(
         Header(stage.name, onBack)
         val why = when (stage.why) {
             Stage.Why.NOT_SOUND -> R.string.not_sound
+            Stage.Why.TOO_LONG -> R.string.too_long
             Stage.Why.NO_SPACE -> R.string.no_space_to_open
             Stage.Why.OTHER -> R.string.cant_open
         }
@@ -155,7 +157,6 @@ fun OpeningScreen(stage: Stage, progress: Float, onBack: () -> Unit) = Column(
 
 @Composable
 fun CarveScreen(carving: Carving, recording: Recording, onBack: () -> Unit) {
-    val marks = carving.marks
     val playing = carving.player != null
     var cursor by remember { mutableIntStateOf(-1) } // -1: not playing
     LaunchedEffect(carving.player) {
@@ -178,7 +179,9 @@ fun CarveScreen(carving: Carving, recording: Recording, onBack: () -> Unit) {
         )
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+    // A sleeping screen would stop the sound, like leaving the app does.
+    val awake = if (playing) Modifier.keepScreenOn() else Modifier
+    BoxWithConstraints(awake.fillMaxSize().safeDrawingPadding()) {
         // What is left once everything else is on the screen. Turned, the phone is too low: it scrolls.
         val waves = (maxHeight - 500.dp).coerceIn(160.dp, 440.dp)
         Column(
@@ -189,7 +192,7 @@ fun CarveScreen(carving: Carving, recording: Recording, onBack: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Header(recording.name, onBack)
                 if (recording.cutShort) Text(stringResource(R.string.cut_short), color = Yellow)
-                Overview(recording, marks, carving.view, { cursor }, { carving.view = it })
+                Overview(carving, recording) { cursor }
                 Waves(carving, recording, { cursor }, Modifier.fillMaxWidth().height(waves))
                 MarkersAndLoop(carving, recording.rate)
                 Nudges(carving, enabled = !playing)
@@ -392,7 +395,7 @@ private class Columns(private val recording: Recording) {
     /** One vertical line per pixel, left above right. Between [from] and [to] it is brighter. */
     fun draw(scope: DrawScope, new: View, from: Float, to: Float, gap: Float) = with(scope) {
         val count = size.width.toInt()
-        if (count < 1) return
+        if (count < 1) return@with
         if (new != view || low.size != count * CHANNELS) {
             if (low.size != count * CHANNELS) {
                 low = FloatArray(count * CHANNELS)
@@ -432,12 +435,12 @@ private class Columns(private val recording: Recording) {
 
 /** The whole recording, with a frame around the part that is shown below. A finger moves that part. */
 @Composable
-private fun Overview(recording: Recording, marks: Marks, view: View, cursor: () -> Int, onView: (View) -> Unit) {
+private fun Overview(carving: Carving, recording: Recording, cursor: () -> Int) {
     val columns = remember(recording) { Columns(recording) }
     val whole = remember(recording) { View(recording.size) }
-    val now by rememberUpdatedState(view)
     Box(Modifier.fillMaxWidth().height(48.dp)) {
         Canvas(Modifier.fillMaxSize()) {
+            val marks = carving.marks
             columns.draw(
                 this, whole, (whole.share(marks.start.toDouble()) * size.width).toFloat(),
                 (whole.share(marks.end.toDouble()) * size.width).toFloat(), 1.dp.toPx(),
@@ -449,7 +452,8 @@ private fun Overview(recording: Recording, marks: Marks, view: View, cursor: () 
                     val down = awaitFirstDown()
                     var x = down.position.x
                     while (true) {
-                        onView(now.scroll(whole.at((x / size.width).toDouble()) - now.at(0.5)))
+                        val view = carving.view
+                        carving.view = view.scroll(whole.at((x / size.width).toDouble()) - view.at(0.5))
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         change.consume()
                         if (!change.pressed) break
@@ -458,6 +462,7 @@ private fun Overview(recording: Recording, marks: Marks, view: View, cursor: () 
                 }
             },
         ) {
+            val view = carving.view
             val left = (whole.share(view.left) * size.width).toFloat()
             val width = maxOf(2.dp.toPx(), (view.span / whole.span * size.width).toFloat())
             drawRect(

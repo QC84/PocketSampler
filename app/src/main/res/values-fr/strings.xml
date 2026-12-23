@@ -43,6 +43,7 @@
     <string name="new_name">Nom du fichier</string>
     <string name="rename">Renommer</string>
     <string name="rename_failed">Pas renommé : Android a refusé ce nom. Le fichier est toujours ici : Stockage interne/%1$s</string>
+    <string name="rename_gone">Ce fichier n\'existe plus : il a été supprimé ou déplacé. C\'était : Stockage interne/%1$s</string>
     <string name="nothing_yet">Il n\'y a encore rien à enregistrer.</string>
     <string name="no_space">Pas enregistré : le téléphone est plein. Libère de la place, puis réessaie. Le son est toujours en mémoire.</string>
     <string name="save_failed">Pas enregistré : le fichier n\'a pas pu être écrit. Réessaie. Le son est toujours en mémoire.</string>
@@ -55,6 +56,7 @@
     <string name="no_captures">Aucune capture pour l\'instant.</string>
     <string name="opening">Ouverture…</string>
     <string name="not_sound">Impossible d\'ouvrir ce fichier : ce n\'est pas un son FLAC, ou il est abîmé.</string>
+    <string name="too_long">Cet enregistrement est trop long pour être découpé ici : 3 heures au plus.</string>
     <string name="no_space_to_open">Pas assez de place pour l\'ouvrir. Il faut environ 17 Mo par minute, rendus à la fermeture. Libère de la place, puis réessaie.</string>
     <string name="cant_open">Impossible de lire ce fichier. Il a peut-être été supprimé.</string>
     <string name="cut_short">La fin de ce fichier est abîmée. Ce qui a pu être lu est ici.</string>

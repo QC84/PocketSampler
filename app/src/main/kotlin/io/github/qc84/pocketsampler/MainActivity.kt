@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
                 when (val stage = carving.stage) {
                     Stage.Catching -> CatchScreen(
                         state = state,
+                        meters = Catch.meters,
                         minutes = minutes,
                         choices = bufferChoices(Runtime.getRuntime().maxMemory()),
                         refused = refused,

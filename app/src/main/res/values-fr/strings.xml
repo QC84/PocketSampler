@@ -7,8 +7,8 @@
     <string name="catching">Capture en cours</string>
     <string name="silent">Aucun son</string>
     <string name="silent_help">Si quelque chose joue, cette app refuse sans doute d\'être enregistrée. C\'est le cas de Spotify et de SoundCloud.</string>
-    <string name="stopped">Capture arrêtée</string>
-    <string name="stopped_help">Android a mis fin à la capture. Tu peux encore enregistrer ce qui a été capté avant. Pour reprendre, appuie sur Arrêter, puis sur Démarrer.</string>
+    <string name="stopped">Android a coupé la capture</string>
+    <string name="stopped_help">Le son capté avant est encore en mémoire : tu peux l\'enregistrer. Pour reprendre, appuie sur Arrêter, puis sur Démarrer.</string>
     <string name="stopping">Arrêt en cours</string>
     <string name="stopping_help">Fin de l\'enregistrement du fichier.</string>
     <string name="failed">La capture n\'a pas pu démarrer</string>

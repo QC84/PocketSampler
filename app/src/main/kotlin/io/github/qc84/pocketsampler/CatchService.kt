@@ -84,6 +84,9 @@ class CatchService : Service() {
         stopCatching()
         worker?.join()
         projection?.stop()
+        // Android removes the notification when the service stops, but one of our last
+        // updates may arrive just after that and stay there for good.
+        getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
         saver.shutdown()
         // A failure stays on the screen; anything else is over.
         Catch.changes.update { if (it.phase == Phase.FAILED) it else CatchState(save = it.save) }

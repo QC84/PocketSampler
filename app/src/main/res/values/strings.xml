@@ -8,8 +8,8 @@
     <string name="catching">Catching</string>
     <string name="silent">Nothing to hear</string>
     <string name="silent_help">If something is playing, that app probably refuses to be recorded. Spotify and SoundCloud do.</string>
-    <string name="stopped">Not catching any more</string>
-    <string name="stopped_help">Android ended the recording. What was caught before can still be saved. To catch again, press Stop, then Start.</string>
+    <string name="stopped">Android ended the recording</string>
+    <string name="stopped_help">What was caught before is still in memory: you can save it. To catch again, press Stop, then Start.</string>
     <string name="stopping">Stopping</string>
     <string name="stopping_help">Finishing what is being saved.</string>
     <string name="failed">Catching couldn\'t start</string>

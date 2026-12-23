@@ -64,10 +64,9 @@
     <string name="later">Avancer le marqueur</string>
     <string name="zoom_in">Zoomer</string>
     <string name="zoom_out">Dézoomer</string>
-    <string name="slice">Durée du sample : %1$s</string>
     <string name="play">Écouter</string>
+    <string name="play_from_cursor">Écouter du curseur</string>
     <string name="stop_playing">Stop</string>
-    <string name="play_last">2 dernières s</string>
     <string name="loop">Boucle</string>
     <string name="cant_play">Impossible de jouer le son. Réessaie.</string>
     <string name="save_sample">Enregistrer ce sample</string>

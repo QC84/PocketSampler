@@ -32,8 +32,6 @@ sealed interface Stage {
     enum class Why { NOT_SOUND, NO_SPACE, OTHER }
 }
 
-private const val LAST_SECONDS = 2
-
 /**
  * Everything behind the cutting screen. Android keeps it when the phone is turned.
  *
@@ -52,6 +50,10 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
     var view by mutableStateOf(View(1))
     var loop by mutableStateOf(false)
         private set
+    private var placed by mutableStateOf<Int?>(null)
+
+    /** On while its button is held, or after a tap on it. */
+    var shift by mutableStateOf(false)
     var player by mutableStateOf<Player?>(null)
         private set
     var cantPlay by mutableStateOf(false)
@@ -146,6 +148,7 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
                 if (result is Stage.Cutting) {
                     marks = Marks(result.recording.size)
                     view = View(result.recording.size)
+                    placed = null
                 }
                 stage = result
             }
@@ -176,27 +179,27 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
 
     fun loop(on: Boolean) {
         loop = on
-        if (canLoop) player?.loop = on
+        player?.loop = on
     }
 
-    private var canLoop = true
-
-    fun play() = play(marks.start, canLoop = true)
-
-    fun playLast() {
-        val recording = (stage as? Stage.Cutting)?.recording ?: return
-        play(maxOf(marks.start, marks.end - LAST_SECONDS * recording.rate), canLoop = false)
+    /** Where Shift + Play starts. It stays there while playing, to listen to the same place again. */
+    fun putCursor(frame: Int) {
+        placed = frame
     }
 
-    private fun play(origin: Int, canLoop: Boolean) {
+    /** Null when it isn't between the markers: then it isn't shown, and not used. */
+    val cursor: Int? get() = placed?.takeIf { it in marks.start until marks.end }
+
+    /** From Start, or from the cursor with Shift. */
+    fun play() {
         val recording = (stage as? Stage.Cutting)?.recording ?: return
         stopPlaying()
         cantPlay = false
-        this.canLoop = canLoop
+        val origin = cursor.takeIf { shift } ?: marks.start
         // Other apps make a pause, except while catching: that would leave a hole in the buffer.
         if (Catch.state.value.phase != Phase.CATCHING) audio.requestAudioFocus(focus)
         player = try {
-            Player(recording, marks.start, marks.end, origin, canLoop && loop)
+            Player(recording, marks.start, marks.end, origin, loop)
         } catch (e: RuntimeException) { // no sound output, or a rate that Android refuses
             Log.e(TAG, "Can't play", e)
             cantPlay = true

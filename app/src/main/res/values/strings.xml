@@ -67,10 +67,10 @@
     <string name="later">Move the marker later</string>
     <string name="zoom_in">Zoom in</string>
     <string name="zoom_out">Zoom out</string>
-    <string name="slice">Sample length: %1$s</string>
     <string name="play">Play</string>
+    <string name="play_from_cursor">Play from cursor</string>
+    <string name="shift" translatable="false">Shift</string>
     <string name="stop_playing">Stop</string>
-    <string name="play_last">Last 2 s</string>
     <string name="loop">Loop</string>
     <string name="cant_play">The sound can\'t be played. Try again.</string>
     <string name="save_sample">Save this sample</string>

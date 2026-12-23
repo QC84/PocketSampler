@@ -77,3 +77,28 @@ data class View(val length: Int, val left: Double = 0.0, val span: Double = leng
 
     private fun zone(marker: Marker) = if (marker == Marker.START) START_ZONE else END_ZONE
 }
+
+/**
+ * A finger that moves the selected marker. The marker follows it inside its zone.
+ * At the edge of the zone the marker stays there, and the sound slides under it instead.
+ *
+ * A marker that was taken outside its zone doesn't jump into it: it only can't go further out.
+ */
+class Drag(marks: Marks, view: View) {
+    var marks = marks
+        private set
+    var view = view
+        private set
+    private var place = marks.position.toDouble() // between two frames, or slow moves would be lost
+    private var slack = view.misplaced(marks)
+
+    /** [share]: how far the finger went, as a share of the screen. */
+    fun move(share: Double) {
+        place += share * view.span
+        marks = marks.moveTo(Math.round(place).toInt())
+        // Blocked by the other marker, or by the end: going back works at once.
+        if (abs(place - marks.position) > 1) place = marks.position.toDouble()
+        view = view.follow(marks, slack)
+        slack = minOf(slack, view.misplaced(marks))
+    }
+}

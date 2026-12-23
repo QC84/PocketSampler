@@ -1,5 +1,6 @@
 package io.github.qc84.pocketsampler
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,12 +31,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -75,6 +79,7 @@ private const val TAP_SHARE = 1 / 1000.0 // how much of the screen one tap moves
 private const val TAP_ZOOM = 2.0
 private const val ZOOM_RATE = 2.0 // held: how many times it doubles in one second
 private const val SLIDE_SECONDS = 0.7 // how long the view takes to slide to the marker
+private const val SHIFT_SPEED = 0.1 // what Shift multiplies all these speeds by
 private const val HOLD_MS = 250L // pressed for longer than this, a button is held
 private val REACH = 28.dp // how near a finger must be to take a marker
 
@@ -82,6 +87,8 @@ private val Lane = Color(0xFF191D22)
 private val LaneOutside = Color(0xFF0F1215)
 private val Wave = Color(0xFF6FB7E8)
 private val WaveOutside = Color(0xFF38464F)
+private val LoopOn = Color(0xFF2F6B4F)
+private val ShiftOn = Color(0xFFFFE3C2)
 private val Unselected = Color(0xFFA9B2BC)
 
 // ---- the list ---------------------------------------------------------------
@@ -163,7 +170,6 @@ fun CarveScreen(carving: Carving, recording: Recording, onBack: () -> Unit) {
     if (naming) {
         NameSample(
             suggested = carving.suggestedName(recording),
-            length = preciseClock(marks.end - marks.start, recording.rate),
             onSave = {
                 naming = false
                 carving.save(it)
@@ -174,43 +180,68 @@ fun CarveScreen(carving: Carving, recording: Recording, onBack: () -> Unit) {
 
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         // What is left once everything else is on the screen. Turned, the phone is too low: it scrolls.
-        val waves = (maxHeight - 530.dp).coerceIn(160.dp, 400.dp)
+        val waves = (maxHeight - 500.dp).coerceIn(160.dp, 440.dp)
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween, // the Save button goes to the very bottom
         ) {
-            Header(recording.name, onBack)
-            if (recording.cutShort) Text(stringResource(R.string.cut_short), color = Yellow)
-            Overview(recording, marks, carving.view, { cursor }, { carving.view = it })
-            Waves(carving, recording, { cursor }, Modifier.fillMaxWidth().height(waves))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                for ((marker, label, frame) in listOf(
-                    Triple(Marker.START, R.string.marker_start, marks.start),
-                    Triple(Marker.END, R.string.marker_end, marks.end),
-                )) {
-                    FilterChip(
-                        selected = marks.selected == marker,
-                        onClick = { carving.goTo(marker) },
-                        label = { Text(stringResource(label, preciseClock(frame, recording.rate))) },
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Header(recording.name, onBack)
+                if (recording.cutShort) Text(stringResource(R.string.cut_short), color = Yellow)
+                Overview(recording, marks, carving.view, { cursor }, { carving.view = it })
+                Waves(carving, recording, { cursor }, Modifier.fillMaxWidth().height(waves))
+                MarkersAndLoop(carving, recording.rate)
+                Nudges(carving, enabled = !playing)
+                Listen(carving, playing)
+                sampleText(carving)?.let { (text, color) -> Text(text, color = color) }
             }
-            Nudges(carving, enabled = !playing)
-            Text(
-                stringResource(R.string.slice, preciseClock(marks.end - marks.start, recording.rate)),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Listen(carving, playing)
             Button(
                 {
                     carving.stopPlaying()
                     naming = true
                 },
-                Modifier.fillMaxWidth().height(56.dp),
+                Modifier.padding(top = 12.dp).fillMaxWidth().height(56.dp),
                 enabled = carving.save != Save.Saving,
-            ) { Text(stringResource(R.string.save_sample)) }
-            sampleText(carving)?.let { (text, color) -> Text(text, color = color) }
+                colors = ButtonDefaults.filledTonalButtonColors(),
+            ) { Text(stringResource(R.string.save_sample), style = MaterialTheme.typography.titleMedium) }
         }
+    }
+}
+
+@Composable
+private fun MarkersAndLoop(carving: Carving, rate: Int) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val marks = carving.marks
+    val colors = MaterialTheme.colorScheme
+    Toggle(
+        stringResource(R.string.marker_start, preciseClock(marks.start, rate)), marks.selected == Marker.START,
+        colors.secondaryContainer, colors.onSecondaryContainer, Modifier.weight(1.5f),
+    ) { carving.goTo(Marker.START) }
+    // Another colour: orange means "this marker is selected".
+    Toggle(stringResource(R.string.loop), carving.loop, LoopOn, Color.White, Modifier.weight(1f)) {
+        carving.loop(!carving.loop)
+    }
+    Toggle(
+        stringResource(R.string.marker_end, preciseClock(marks.end, rate)), marks.selected == Marker.END,
+        colors.secondaryContainer, colors.onSecondaryContainer, Modifier.weight(1.5f),
+    ) { carving.goTo(Marker.END) }
+}
+
+/** Material's own chips leave too little room for the times. */
+@Composable
+private fun Toggle(
+    label: String, on: Boolean, color: Color, textColor: Color, modifier: Modifier, onClick: () -> Unit,
+) = Surface(
+    selected = on,
+    onClick = onClick,
+    modifier = modifier.height(44.dp),
+    shape = MaterialTheme.shapes.small,
+    color = if (on) color else Color.Transparent,
+    contentColor = if (on) textColor else MaterialTheme.colorScheme.onSurface,
+    border = if (on) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+) {
+    Box(contentAlignment = Alignment.Center) {
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
 
@@ -227,14 +258,50 @@ private fun sampleText(carving: Carving): Pair<String, Color>? = if (carving.can
 }
 
 @Composable
-private fun Listen(carving: Carving, playing: Boolean) = Row(
-    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-) {
-    Button({ if (playing) carving.stopPlaying() else carving.play() }, Modifier.weight(1f)) {
-        Text(stringResource(if (playing) R.string.stop_playing else R.string.play))
+private fun Listen(carving: Carving, playing: Boolean) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Shift(carving, Modifier.weight(1f).height(72.dp))
+    Button(
+        { if (playing) carving.stopPlaying() else carving.play() },
+        // As wide as the three buttons above it, with their gaps.
+        Modifier.weight(3f).padding(start = 4.dp).height(72.dp),
+    ) {
+        val label = when {
+            playing -> R.string.stop_playing
+            carving.shift && carving.cursor != null -> R.string.play_from_cursor
+            else -> R.string.play
+        }
+        Text(stringResource(label), style = MaterialTheme.typography.titleLarge, maxLines = 1)
     }
-    OutlinedButton({ carving.playLast() }, enabled = !playing) { Text(stringResource(R.string.play_last)) }
-    FilterChip(carving.loop, { carving.loop(!carving.loop) }, { Text(stringResource(R.string.loop)) })
+}
+
+/** Hold it while pressing something else, or tap it to keep it on until the next tap. */
+@Composable
+private fun Shift(carving: Carving, modifier: Modifier) {
+    val touches = remember { MutableInteractionSource() }
+    val pressed by touches.collectIsPressedAsState()
+    var locked by rememberSaveable { mutableStateOf(false) }
+    var held by remember { mutableStateOf(false) }
+    LaunchedEffect(pressed) {
+        if (pressed) {
+            held = false
+            delay(HOLD_MS)
+            held = true
+        }
+    }
+    val on = locked || pressed
+    LaunchedEffect(on) { carving.shift = on }
+    Button(
+        onClick = { if (held) held = false else locked = !locked },
+        modifier,
+        contentPadding = PaddingValues(0.dp),
+        colors = if (on) {
+            ButtonDefaults.buttonColors(ShiftOn, Color.Black)
+        } else {
+            ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
+        },
+        border = if (on) null else ButtonDefaults.outlinedButtonBorder(true),
+        interactionSource = touches,
+    ) { Text(stringResource(R.string.shift), style = MaterialTheme.typography.titleMedium) }
 }
 
 /** Move the selected marker, and zoom around it: a tap for one step, or hold. */
@@ -242,9 +309,9 @@ private fun Listen(carving: Carving, playing: Boolean) = Row(
 private fun Nudges(carving: Carving, enabled: Boolean) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     @Composable
     fun move(sign: Int, label: String, description: Int) = HoldButton(
-        label, stringResource(description), enabled, Modifier.weight(1f),
+        label, stringResource(description), enabled, Modifier.weight(1f).height(64.dp),
         onTap = {
-            val step = maxOf(1, (carving.view.span * TAP_SHARE).toInt())
+            val step = maxOf(1, (carving.view.span * TAP_SHARE * carving.speed).toInt())
             carving.mark(carving.marks.moveTo(carving.marks.position + sign * step))
             carving.view = carving.view.show(carving.marks)
         },
@@ -252,7 +319,7 @@ private fun Nudges(carving: Carving, enabled: Boolean) = Row(horizontalArrangeme
             var place = carving.marks.position.toDouble()
             val slack = carving.view.misplaced(carving.marks)
             val move = { seconds: Double, held: Double ->
-                val speed = carving.view.span / CROSSING_SECONDS * minOf(1.0, held / RAMP_SECONDS)
+                val speed = carving.view.span / CROSSING_SECONDS * carving.speed * minOf(1.0, held / RAMP_SECONDS)
                 place = (place + sign * speed * seconds).coerceIn(0.0, carving.marks.length.toDouble())
                 carving.mark(carving.marks.moveTo(place.toInt()))
                 carving.view = carving.view.follow(carving.marks, slack * maxOf(0.0, 1 - held / SLIDE_SECONDS))
@@ -263,15 +330,17 @@ private fun Nudges(carving: Carving, enabled: Boolean) = Row(horizontalArrangeme
 
     @Composable
     fun zoom(sign: Int, label: String, description: Int) = HoldButton(
-        label, stringResource(description), true, Modifier.weight(1f),
-        onTap = { carving.zoomToMarker(if (sign > 0) TAP_ZOOM else 1 / TAP_ZOOM) },
-        onHold = { { seconds, _ -> carving.zoomToMarker(Math.pow(2.0, sign * ZOOM_RATE * seconds)) } },
+        label, stringResource(description), true, Modifier.weight(1f).height(64.dp),
+        onTap = { carving.zoomToMarker(Math.pow(TAP_ZOOM, sign * carving.speed)) },
+        onHold = { { seconds, _ -> carving.zoomToMarker(Math.pow(2.0, sign * ZOOM_RATE * carving.speed * seconds)) } },
     )
     move(-1, "◀", R.string.earlier)
     zoom(-1, "−", R.string.zoom_out)
     zoom(1, "+", R.string.zoom_in)
     move(1, "▶", R.string.later)
 }
+
+private val Carving.speed get() = if (shift) SHIFT_SPEED else 1.0
 
 private fun Carving.zoomToMarker(factor: Double) {
     view = view.show(marks).zoom(factor, marks.position.toDouble())
@@ -309,7 +378,7 @@ private fun HoldButton(
         enabled = enabled,
         contentPadding = PaddingValues(0.dp),
         interactionSource = touches,
-    ) { Text(label, style = MaterialTheme.typography.titleLarge) }
+    ) { Text(label, style = MaterialTheme.typography.headlineSmall) }
 }
 
 /** The peaks to draw, measured again only when the view changes. */
@@ -403,7 +472,7 @@ private fun Overview(recording: Recording, marks: Marks, view: View, cursor: () 
 private fun DrawScope.line(color: Color, x: Float) =
     drawLine(color, Offset(x, 0f), Offset(x, size.height), 1.5.dp.toPx())
 
-/** The visible part. One finger moves a marker or scrolls, two fingers zoom. */
+/** The visible part. One finger moves a marker or scrolls, two fingers zoom, a tap puts the play cursor. */
 @Composable
 private fun Waves(carving: Carving, recording: Recording, cursor: () -> Int, modifier: Modifier) {
     val columns = remember(recording) { Columns(recording) }
@@ -428,12 +497,18 @@ private fun Waves(carving: Carving, recording: Recording, cursor: () -> Int, mod
                         carving.marks.near(touched, reach / size.width * carving.view.span)
                     }
                     if (marker != null) carving.mark(carving.marks.select(marker))
-                    val offset = carving.marks.position - touched // the marker doesn't jump under the finger
+                    val drag = marker?.let { Drag(carving.marks, carving.view) }
                     var pinched = false
+                    var moved = false // a finger always trembles a little: that is still a tap
                     while (true) {
                         val event = awaitPointerEvent()
                         val fingers = event.changes.count { it.pressed }
                         if (fingers == 0) break
+                        if (fingers == 1 && !moved && !pinched) {
+                            val now = event.changes.first { it.pressed }.position
+                            if ((now - down.position).getDistance() < viewConfiguration.touchSlop) continue
+                            moved = true
+                        }
                         if (fingers > 1) {
                             pinched = true
                             val zoom = event.calculateZoom()
@@ -443,15 +518,17 @@ private fun Waves(carving: Carving, recording: Recording, cursor: () -> Int, mod
                                     .zoom(zoom.toDouble(), frame(centre.x))
                                     .let { it.scroll(-event.calculatePan().x / size.width * it.span) }
                             }
-                        } else if (marker != null && !pinched) {
-                            val finger = event.changes.first { it.pressed }.position.x.coerceIn(0f, size.width.toFloat())
-                            carving.mark(carving.marks.moveTo(Math.round(frame(finger) + offset).toInt()))
+                        } else if (drag != null && !pinched) {
+                            drag.move((event.calculatePan().x / size.width).toDouble())
+                            carving.mark(drag.marks)
+                            carving.view = drag.view
                         } else {
                             carving.view = carving.view
                                 .let { it.scroll(-event.calculatePan().x / size.width * it.span) }
                         }
                         event.changes.forEach { it.consume() }
                     }
+                    if (!moved && !pinched && marker == null) carving.putCursor(touched.toInt())
                 }
             },
         ) {
@@ -471,29 +548,40 @@ private fun Waves(carving: Carving, recording: Recording, cursor: () -> Int, mod
                     drawRect(color, Offset(x - flag.width, size.height - flag.height), flag)
                 }
             }
+            carving.cursor?.let { place ->
+                val x = (view.share(place.toDouble()) * size.width).toFloat()
+                line(Color.White.copy(alpha = if (cursor() >= 0) 0.4f else 1f), x) // dimmer than the moving one
+                val half = 7.dp.toPx()
+                drawPath(
+                    Path().apply {
+                        moveTo(x - half, 0f)
+                        lineTo(x + half, 0f)
+                        lineTo(x, half * 1.4f)
+                        close()
+                    },
+                    Color.White,
+                )
+            }
             if (cursor() >= 0) line(Color.White, (view.share(cursor().toDouble()) * size.width).toFloat())
         }
     }
 }
 
 @Composable
-private fun NameSample(suggested: String, length: String, onSave: (String) -> Unit, onCancel: () -> Unit) {
+private fun NameSample(suggested: String, onSave: (String) -> Unit, onCancel: () -> Unit) {
     var name by rememberSaveable { mutableStateOf(suggested) }
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.save_sample)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.slice, length))
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.new_name)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { onSave(name) }),
-                )
-            }
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.new_name)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onSave(name) }),
+            )
         },
         confirmButton = { TextButton({ onSave(name) }) { Text(stringResource(R.string.save)) } },
         dismissButton = { TextButton(onCancel) { Text(stringResource(R.string.cancel)) } },

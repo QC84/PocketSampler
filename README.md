@@ -59,13 +59,15 @@ The strip at the top is the whole recording, with a frame around the part shown 
 
 | Do this | To |
 |---|---|
-| Drag the **Start** or **End** line | Move that marker. The orange one is selected |
+| Drag the **Start** or **End** line | Move that marker. The orange one is selected. It stays in the first third of the screen (End: the last third) and the sound slides under it, so you see what matters |
 | Drag anywhere else, or on the strip | Scroll |
 | Pinch | Zoom |
+| Tap between the markers | Put the play cursor there, the white line with a triangle |
 | Tap or hold **◀ ▶** | Move the selected marker a little. The further you zoom in, the finer it is |
 | Tap or hold **− +** | Zoom around the selected marker, down to single values of the sound |
 | Tap **Start** or **End** under the waves | Select that marker, and go to it |
-| **Play**, **Last 2 s** | Listen to the sample, or only to its end |
+| **Play** | Listen to the sample, from Start |
+| **Shift** | Hold it, or tap it to keep it on: **Play** starts from the cursor, and **◀ ▶ − +** go 10 times slower |
 | **Loop** | Play it again and again. Works while it plays too |
 | **Save this sample** | Choose a name and save |
 

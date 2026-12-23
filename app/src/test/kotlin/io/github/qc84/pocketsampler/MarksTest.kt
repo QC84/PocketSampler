@@ -61,6 +61,50 @@ class MarksTest {
     }
 
     @Test
+    fun `under a finger, Start stops at a third of the screen and the sound slides`() {
+        val drag = Drag(Marks(100_000, 50_200, 60_000), View(100_000, 50_000.0, 1000.0))
+        drag.move(0.1)
+        assertEquals(50_300, drag.marks.start)
+        assertEquals(50_000.0, drag.view.left, 1e-6)
+        drag.move(0.5)
+        assertEquals(50_800, drag.marks.start) // as fast as the finger
+        assertEquals(1 / 3.0, drag.view.share(50_800.0), 1e-6)
+        drag.move(-0.1) // back: the marker leaves the edge at once
+        assertEquals(1 / 3.0 - 0.1, drag.view.share(50_700.0), 1e-6)
+    }
+
+    @Test
+    fun `under a finger, End stays in the last third`() {
+        val drag = Drag(Marks(100_000, 50_200, 50_800, Marker.END), View(100_000, 50_000.0, 1000.0))
+        drag.move(-0.4)
+        assertEquals(50_400, drag.marks.end)
+        assertEquals(2 / 3.0, drag.view.share(50_400.0), 1e-6)
+    }
+
+    @Test
+    fun `a marker taken outside its zone doesn't jump, but goes no further`() {
+        val drag = Drag(Marks(100_000, 50_600, 60_000), View(100_000, 50_000.0, 1000.0))
+        drag.move(0.0)
+        assertEquals(50_000.0, drag.view.left, 1e-6)
+        drag.move(-0.1)
+        assertEquals(0.5, drag.view.share(50_500.0), 1e-6)
+        drag.move(0.2)
+        assertEquals(0.5, drag.view.share(50_700.0), 1e-6)
+    }
+
+    @Test
+    fun `fully zoomed out, and at the ends, a marker can go anywhere`() {
+        val drag = Drag(Marks(1000), View(1000))
+        drag.move(0.9)
+        assertEquals(900, drag.marks.start)
+        drag.move(5.0)
+        assertEquals(999, drag.marks.start)
+        drag.move(-0.1) // no dead travel after being blocked
+        assertEquals(899, drag.marks.start)
+        assertEquals(View(1000), drag.view)
+    }
+
+    @Test
     fun `positions and names`() {
         assertEquals("1:12.500", preciseClock(3_480_000, 48_000))
         assertEquals("0:00.000", preciseClock(0, 44_100))

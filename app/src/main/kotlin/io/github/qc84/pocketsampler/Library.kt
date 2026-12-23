@@ -61,10 +61,15 @@ fun renameFile(resolver: ContentResolver, file: Uri, wanted: String): String {
         if (taken(resolver, name)) continue
         try {
             val values = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, "$name.flac") }
-            if (resolver.update(file, values, null, null) == 1) return nameOf(resolver, file) ?: name
+            if (resolver.update(file, values, null, null) != 1) continue
         } catch (e: RuntimeException) {
-            refusal = e // taken by a file that isn't ours, so that we couldn't see it
+            refusal = e
+            continue
         }
+        // Taken by a file we can't see, for example one saved before the app was
+        // reinstalled: Android then writes "kick (1)". Go on, to get "kick-2".
+        val now = nameOf(resolver, file) ?: name
+        if (!now.startsWith("$name (")) return now
     }
     throw IOException("Android refused every name", refusal)
 }

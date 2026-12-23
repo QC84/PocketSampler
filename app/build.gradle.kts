@@ -16,7 +16,7 @@ android {
         minSdk = 33 // Android 13, Quentin's phone
         targetSdk = 36
         versionCode = 2
-        versionName = "0.2"
+        versionName = "0.2.0"
     }
 
     // Android only installs an update signed with the same key as before. That key

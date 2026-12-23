@@ -19,6 +19,10 @@ tried it, not before.
 - An APK only installs over another one signed with the same key. That key,
   `app/pocketsampler-release.keystore` and its `.properties`, is kept out of git: this
   repository is public. Put both back before building an APK for Quentin's phone.
+- Every APK for Quentin gets a new number, `version` in `app/build.gradle.kts`: patch for
+  fixes, minor for new features, major when he says so. `release.yml` publishes it as a
+  GitHub release when it reaches main, or when Quentin runs it by hand on a branch. The
+  APK is always called `PocketSampler.apk`: the README's download link needs it.
 - Tests cover the ring, the levels and the FLAC files. Capture, permissions and the
   notification need checking on a phone.
 - To check the FLAC files with another program: `FLAC_DIR=/some/folder ./gradlew testDebugUnitTest`.

@@ -5,6 +5,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// major.minor.patch. Change it for every APK that is published.
+val version = "0.2.0"
+
 android {
     namespace = "io.github.qc84.pocketsampler"
     compileSdk {
@@ -15,8 +18,9 @@ android {
         applicationId = "io.github.qc84.pocketsampler"
         minSdk = 33 // Android 13, Quentin's phone
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        // Android compares this number, which must go up: 0.2.0 is 200, 1.4.12 is 10412.
+        versionCode = version.split(".").map(String::toInt).let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
+        versionName = version
     }
 
     // Android only installs an update signed with the same key as before. That key

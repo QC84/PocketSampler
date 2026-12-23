@@ -13,12 +13,15 @@ Written by an AI (Claude), directed and tested by a human (Quentin).
 
 ## Install
 
-There is no ready-made download yet: see [Build it yourself](#build-it-yourself).
 Turn on *USB debugging* in the phone's developer options, plug it into the computer, then:
 
 ```sh
-adb install -r app/build/outputs/apk/release/app-release.apk
+curl -fL -o ~/Downloads/PocketSampler.apk https://github.com/QC84/PocketSampler/releases/latest/download/PocketSampler.apk
+adb install -r ~/Downloads/PocketSampler.apk
 ```
+
+The same two commands update the app: the link always gives the latest version. All
+versions are on the [Releases page](https://github.com/QC84/PocketSampler/releases).
 
 Opening the APK on the phone may work too, but it failed on the phone used for testing
 (Pixel 4 XL, Android 13): Google Play Protect doesn't know the app, and its scan got in the way.
@@ -92,8 +95,9 @@ The code in `app/src/main/kotlin/` is commented for learning. Start with
 ## Build it yourself
 
 You need Java 21 and the Android SDK ([Android Studio](https://developer.android.com/studio)
-installs both). To install a newer build over an older one, build both on the same
-computer: Android refuses an update that is signed with another key.
+installs both). Android refuses an update that is signed with another key: your own build
+doesn't install over a downloaded one, or over one built on another computer. Uninstall
+that one first. Your recordings stay on the phone.
 
 ```sh
 ./gradlew lintDebug testDebugUnitTest   # the checks that GitHub runs

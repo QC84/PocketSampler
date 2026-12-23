@@ -15,7 +15,7 @@ fun saveText(context: Context, save: Save): String? = when (save) {
     Save.None -> null
     Save.Saving -> context.getString(R.string.saving)
     is Save.Done -> context.getString(
-        if (save.renameFailed) R.string.rename_failed else R.string.saved, "$FOLDER/${save.name}.flac",
+        if (save.renameFailed) R.string.rename_failed else R.string.saved, "$RAW/${save.name}.flac",
     )
     is Save.Failed -> context.getString(
         when (save.reason) {

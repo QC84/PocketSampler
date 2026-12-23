@@ -23,8 +23,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Process
-import android.system.ErrnoException
-import android.system.OsConstants
 import android.util.Log
 import java.time.LocalDateTime
 import java.util.concurrent.Executors
@@ -141,6 +139,7 @@ class CatchService : Service() {
             .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
             .addMatchingUsage(AudioAttributes.USAGE_GAME)
             .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+            .excludeUid(applicationInfo.uid) // not what is played while cutting
             .build()
         val format = AudioFormat.Builder()
             .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
@@ -211,7 +210,7 @@ class CatchService : Service() {
         Catch.changes.update { it.copy(save = Save.Saving) }
         saver.execute {
             val result = try {
-                saveCatch(contentResolver, sound, RATE, name)
+                saveSound(contentResolver, sound, RATE, RAW, name)
             } catch (e: Exception) {
                 Log.e(TAG, "Can't save", e)
                 Save.Failed(if (diskFull(e)) Save.Reason.NO_SPACE else Save.Reason.OTHER)
@@ -219,9 +218,6 @@ class CatchService : Service() {
             Catch.changes.update { it.copy(save = result) }
         }
     }
-
-    private fun diskFull(e: Throwable): Boolean =
-        generateSequence(e) { it.cause }.any { it is ErrnoException && it.errno == OsConstants.ENOSPC }
 
     /** The name was typed in the notification itself. */
     private fun rename(intent: Intent) {

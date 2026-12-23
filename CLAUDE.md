@@ -4,7 +4,7 @@ Android app: keeps the last minutes of what the phone is playing, saves them, an
 later cuts them into tagged samples. It brings scatch (QC84/sample-catcher) and scarve
 (QC84/sample-carver) to the phone. Kotlin, Compose, Android 13+. See README.md for usage.
 
-**This file is a draft that grows with the code.** Only catching exists.
+**This file is a draft that grows with the code.** Catching and cutting exist, tags don't yet.
 A design decision is written here by the PR that codes it, once Quentin has
 tried it, not before.
 
@@ -23,9 +23,10 @@ tried it, not before.
   fixes, minor for new features, major when he says so. `release.yml` publishes it as a
   GitHub release when it reaches main, or when Quentin runs it by hand on a branch. The
   APK is always called `PocketSampler.apk`: the README's download link needs it.
-- Tests cover the ring, the levels and the FLAC files. Capture, permissions and the
-  notification need checking on a phone.
-- To check the FLAC files with another program: `FLAC_DIR=/some/folder ./gradlew testDebugUnitTest`.
+- Tests cover the ring, the levels, the FLAC files, the markers and the zoom. Capture,
+  playback, fingers, permissions and the notification need checking on a phone.
+- To check the FLAC files we write with another program: `FLAC_DIR=/some/folder ./gradlew testDebugUnitTest`.
+  To check that we read those of another program: the same with `UNFLAC_DIR`.
 
 ## Architecture
 
@@ -33,6 +34,11 @@ tried it, not before.
 `CatchService.kt`, which records into `Ring.kt` and shows the notification. `Levels.kt`
 judges how loud it is, `Library.kt` saves, `Flac.kt` writes the format,
 `CatchScreen.kt` draws. `CatchState.kt` is what the service tells the screen.
+
+For cutting, `Carving.kt` holds the state and does the work, and `CarveScreen.kt` draws
+and follows the fingers. `Unflac.kt` reads the format, `Recording.kt` unpacks the file and
+measures the waves, `Marks.kt` holds the markers and the zoom, `Player.kt` plays. How the
+buttons feel is set by the constants at the top of `CarveScreen.kt`.
 
 ## Messages
 

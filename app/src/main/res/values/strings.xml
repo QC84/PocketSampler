@@ -49,4 +49,31 @@
     <string name="nothing_yet">There is nothing to save yet.</string>
     <string name="no_space">Not saved: the phone is full. Free some space, then save again. The sound is still in memory.</string>
     <string name="save_failed">Not saved: the file couldn\'t be written. Try again. The sound is still in memory.</string>
+
+    <string name="cut">Cut samples</string>
+    <string name="captures">Your captures</string>
+    <string name="back">Back</string>
+    <string name="open_file">Open a file</string>
+    <string name="open_file_help">Any FLAC file. Android doesn\'t list the captures made before the app was last reinstalled: open them here.</string>
+    <string name="no_captures">No captures yet.</string>
+    <string name="opening">Opening…</string>
+    <string name="not_sound">This file can\'t be opened: it isn\'t a FLAC sound file, or it is damaged.</string>
+    <string name="no_space_to_open">Not enough free space to open this. It takes about 17 MB per minute, given back when you close it. Free some space, then try again.</string>
+    <string name="cant_open">This file can\'t be read. It may have been deleted.</string>
+    <string name="cut_short">The end of this file is damaged. What could be read is here.</string>
+    <string name="marker_start">Start %1$s</string>
+    <string name="marker_end">End %1$s</string>
+    <string name="earlier">Move the marker earlier</string>
+    <string name="later">Move the marker later</string>
+    <string name="zoom_in">Zoom in</string>
+    <string name="zoom_out">Zoom out</string>
+    <string name="slice">Sample length: %1$s</string>
+    <string name="play">Play</string>
+    <string name="stop_playing">Stop</string>
+    <string name="play_last">Last 2 s</string>
+    <string name="loop">Loop</string>
+    <string name="cant_play">The sound can\'t be played. Try again.</string>
+    <string name="save_sample">Save this sample</string>
+    <string name="no_space_for_sample">Not saved: the phone is full. Free some space, then save again. Your markers are still here.</string>
+    <string name="sample_failed">Not saved: the file couldn\'t be written. Try again. Your markers are still here.</string>
 </resources>

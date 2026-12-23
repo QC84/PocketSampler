@@ -6,7 +6,7 @@ plugins {
 }
 
 // major.minor.patch. Change it for every APK that is published.
-val version = "0.2.0"
+val version = "0.3.0"
 
 android {
     namespace = "io.github.qc84.pocketsampler"

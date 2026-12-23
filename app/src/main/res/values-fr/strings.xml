@@ -17,11 +17,11 @@
     <string name="quiet">Le son est très faible.</string>
     <string name="clipping">Le son est au maximum, il risque d\'être déformé.</string>
 
-    <string name="how_much">Durée à garder</string>
+    <string name="how_much">Durée du buffer</string>
     <string name="minutes">%1$d min</string>
     <string name="choose">Choisis une durée pour démarrer.</string>
-    <string name="memory">Le son utilisera jusqu\'à %1$d Mo de mémoire, soit %2$s %% de celle du téléphone.</string>
-    <string name="memory_used">PocketSampler utilise %1$d Mo de mémoire, soit %2$s %% de celle du téléphone.</string>
+    <string name="memory">Le buffer prendra jusqu\'à %1$d Mo de mémoire (%2$s %%).</string>
+    <string name="memory_used">Mémoire utilisée : %1$d Mo (%2$s %%)</string>
     <string name="start">Démarrer</string>
     <string name="consent_help">Android va demander si PocketSampler peut enregistrer l\'écran. C\'est le seul moyen d\'obtenir le son. Aucune image n\'est enregistrée et le micro n\'est pas utilisé.</string>
     <string name="refused">Android appelle cette autorisation « micro », mais elle sert aussi à entendre les autres apps. Sans elle, rien ne peut être capté.</string>
@@ -32,8 +32,8 @@
     <string name="held">%1$s sur %2$s</string>
     <string name="save">Enregistrer</string>
     <string name="stop">Arrêter</string>
-    <string name="keeps_last">Garde jusqu\'à %1$d min en mémoire.</string>
-    <string name="running_help">Enregistrer écrit tout ce qui est en mémoire, donc jusqu\'à %1$d min, dans %2$s. C\'est aussi possible depuis la notification. Arrêter oublie ce qui n\'est pas enregistré.</string>
+    <string name="keeps_last">Buffer : les %1$d dernières minutes.</string>
+    <string name="running_help">Enregistrer écrit tout le buffer dans %1$s. C\'est aussi possible depuis la notification. Arrêter vide le buffer.</string>
 
     <string name="saving">Enregistrement…</string>
     <string name="saved">Enregistré : Stockage interne/%1$s</string>

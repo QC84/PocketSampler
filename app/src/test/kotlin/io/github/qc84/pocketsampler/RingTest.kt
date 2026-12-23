@@ -66,4 +66,19 @@ class RingTest {
         assertEquals(listOf(1, 2, 5), bufferChoices(256 * mb))
         assertEquals(listOf(1), bufferChoices(16 * mb)) // there is always one
     }
+
+    @Test
+    fun `the parts of a snapshot are its sound, in order`() {
+        val ring = Ring(25, 10)
+        ring.write(FloatArray(47 * CHANNELS) { it / 1000f }, 47) // starts and ends inside a block
+        val snapshot = ring.snapshot()
+        val parts = ArrayList<Byte>()
+        snapshot.forEachPart { bytes, from, count -> for (i in from until from + count) parts += bytes[i] }
+        val expected = (0 until snapshot.size * CHANNELS).flatMap {
+            val value = snapshot.sample(it / CHANNELS, it % CHANNELS)
+            listOf(value.toByte(), (value shr 8).toByte(), (value shr 16).toByte())
+        }
+        assertEquals(25 * FRAME_BYTES, parts.size)
+        assertEquals(expected, parts)
+    }
 }

@@ -18,11 +18,11 @@
     <string name="quiet">The sound is very quiet.</string>
     <string name="clipping">The sound is as loud as it can be, and may be distorted.</string>
 
-    <string name="how_much">How much to keep</string>
+    <string name="how_much">Buffer length</string>
     <string name="minutes">%1$d min</string>
     <string name="choose">Choose a length to start.</string>
-    <string name="memory">The sound will use up to %1$d MB of memory, %2$s%% of the phone\'s.</string>
-    <string name="memory_used">PocketSampler uses %1$d MB of memory, %2$s%% of the phone\'s.</string>
+    <string name="memory">The buffer will use up to %1$d MB of memory (%2$s%%).</string>
+    <string name="memory_used">Memory used: %1$d MB (%2$s%%)</string>
     <string name="start">Start</string>
     <string name="consent_help">Android will ask if PocketSampler may record the screen. That is the only way to get the sound. No picture is recorded, and the microphone is not used.</string>
     <string name="refused">Android calls this permission \"microphone\", but it is also needed to hear other apps. Without it, nothing can be caught.</string>
@@ -34,13 +34,14 @@
     <string name="held">%1$s of %2$s</string>
     <string name="save">Save</string>
     <string name="stop">Stop</string>
-    <string name="keeps_last">Keeps the last %1$d min in memory.</string>
-    <string name="running_help">Save writes everything in memory, so up to %1$d min, to %2$s. You can also save from the notification. Stop forgets what isn\'t saved.</string>
+    <string name="keeps_last">Buffer: the last %1$d min.</string>
+    <string name="running_help">Save writes the whole buffer to %1$s. You can also do it from the notification. Stop empties the buffer.</string>
 
     <string name="saving">Saving…</string>
     <string name="saved">Saved: Internal storage/%1$s</string>
     <string name="new_name">File name</string>
     <string name="rename">Rename</string>
+    <string name="ok" translatable="false">OK</string>
     <string name="rename_failed">Not renamed: Android refused this name. The file is still here: Internal storage/%1$s</string>
     <string name="nothing_yet">There is nothing to save yet.</string>
     <string name="no_space">Not saved: the phone is full. Free some space, then save again. The sound is still in memory.</string>

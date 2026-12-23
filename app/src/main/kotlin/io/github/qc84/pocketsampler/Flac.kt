@@ -2,6 +2,10 @@ package io.github.qc84.pocketsampler
 
 import java.io.OutputStream
 import java.security.MessageDigest
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import kotlin.math.abs
 
 /**
  * Writes FLAC: exactly the same sound as WAV, in a smaller file.
@@ -22,6 +26,8 @@ object Flac {
     private const val MAX_ORDER = 4
     private const val PARTITION_ORDER = 4 // each block has 16 parts, each with its own Rice code
     private const val MAX_RICE = 30
+    private const val PART = 32 * BLOCK // what one core works on at a time, in frames
+    private const val MAX_CORES = 4 // leave some to the app that plays
 
     // How the two channels are written. MID_SIDE: their average and difference,
     // which is smaller when left and right are alike.
@@ -32,22 +38,36 @@ object Flac {
         out.write("fLaC".toByteArray())
         out.write(streamInfo(sound, rate))
         out.write(comments(tags))
+        // The parts don't depend on each other: several cores work on them, a few parts
+        // ahead of what is written, so that little memory is needed.
+        val cores = Runtime.getRuntime().availableProcessors().coerceIn(1, MAX_CORES)
+        val workers = Executors.newFixedThreadPool(cores)
+        try {
+            val waiting = ArrayDeque<Future<Bits>>()
+            for (first in 0 until sound.size step PART) {
+                if (waiting.size == 2 * cores) waiting.removeFirst().get().writeTo(out)
+                waiting.addLast(workers.submit(Callable { part(sound, first) }))
+            }
+            for (part in waiting) part.get().writeTo(out)
+        } finally {
+            workers.shutdownNow()
+        }
+    }
+
+    /** The blocks from frame [first], up to the next part. */
+    private fun part(sound: Snapshot, first: Int): Bits {
         val left = IntArray(BLOCK)
         val right = IntArray(BLOCK)
         val bits = Bits()
-        var start = 0
-        var number = 0
-        while (start < sound.size) {
+        for (start in first until minOf(first + PART, sound.size) step BLOCK) {
             val size = minOf(BLOCK, sound.size - start)
             for (i in 0 until size) {
                 left[i] = sound.sample(start + i, 0)
                 right[i] = sound.sample(start + i, 1)
             }
-            bits.clear()
-            frame(bits, number++, left, right, size)
-            out.write(bits.bytes, 0, bits.length)
-            start += size
+            frame(bits, start / BLOCK, left, right, size)
         }
+        return bits
     }
 
     private fun metadata(type: Int, last: Boolean, content: Bits): ByteArray {
@@ -76,21 +96,7 @@ object Flac {
     /** The sound's fingerprint: players and `flac -t` can check the file with it. */
     private fun md5(sound: Snapshot): ByteArray {
         val digest = MessageDigest.getInstance("MD5")
-        val buffer = ByteArray(BLOCK * FRAME_BYTES)
-        var at = 0
-        for (frame in 0 until sound.size) {
-            for (channel in 0 until CHANNELS) {
-                val value = sound.sample(frame, channel)
-                buffer[at++] = value.toByte()
-                buffer[at++] = (value shr 8).toByte()
-                buffer[at++] = (value shr 16).toByte()
-            }
-            if (at == buffer.size) {
-                digest.update(buffer)
-                at = 0
-            }
-        }
-        digest.update(buffer, 0, at)
+        sound.forEachPart(digest::update) // in memory, it already has the format that MD5 wants
         return digest.digest()
     }
 
@@ -108,6 +114,7 @@ object Flac {
     }
 
     private fun frame(bits: Bits, number: Int, left: IntArray, right: IntArray, size: Int) {
+        val start = bits.length
         val mid = IntArray(size) { (left[it] + right[it]) shr 1 }
         val side = IntArray(size) { left[it] - right[it] }
         val plain = listOf(Channel(left, size, BITS), Channel(right, size, BITS))
@@ -122,10 +129,10 @@ object Flac {
         bits.put(0, 1)
         utf8(bits, number)
         bits.put(size - 1, 16)
-        bits.put(crc8(bits.bytes, bits.length), 8)
+        bits.put(crc8(bits.bytes, start, bits.length), 8)
         for (channel in if (useJoint) joint else plain) channel.write(bits)
         bits.align()
-        bits.put(crc16(bits.bytes, bits.length), 16)
+        bits.put(crc16(bits.bytes, start, bits.length), 16)
     }
 
     /** The frame's number, written the way UTF-8 writes a letter's number. */
@@ -187,34 +194,55 @@ object Flac {
             return maxOf(order, part * length) until (part + 1) * length
         }
 
-        /** The error of the guess at [i]. Each order also guesses the previous one's error. */
-        private fun error(order: Int, i: Int): Int = when (order) {
-            0 -> values[i]
-            1 -> values[i] - values[i - 1]
-            2 -> values[i] - 2 * values[i - 1] + values[i - 2]
-            3 -> values[i] - 3 * values[i - 1] + 3 * values[i - 2] - values[i - 3]
-            else -> values[i] - 4 * values[i - 1] + 6 * values[i - 2] - 4 * values[i - 3] + values[i - 4]
+        /** What is left of each value once it was guessed from the [order] values before it. */
+        private fun predict(order: Int): IntArray {
+            val errors = values.copyOf(size)
+            // The error of each order is the change in the error of the one before.
+            repeat(order) { done -> for (i in size - 1 downTo done + 1) errors[i] -= errors[i - 1] }
+            return errors
         }
 
-        private fun predict(order: Int) = IntArray(size) { if (it < order) 0 else error(order, it) }
-
-        private fun bestOrder(): Int = (0..minOf(MAX_ORDER, size - 1)).minBy { order ->
-            var sum = 0L
-            for (i in MAX_ORDER until size) sum += Math.abs(error(order, i).toLong())
-            sum
+        /** The order with the smallest errors. All are tried at once: it's the slowest part. */
+        private fun bestOrder(): Int {
+            val sums = LongArray(MAX_ORDER + 1)
+            var last0 = 0
+            var last1 = 0
+            var last2 = 0
+            var last3 = 0
+            for (i in 0 until size) {
+                val error0 = values[i]
+                val error1 = error0 - last0
+                val error2 = error1 - last1
+                val error3 = error2 - last2
+                val error4 = error3 - last3
+                if (i >= MAX_ORDER) {
+                    sums[0] += abs(error0).toLong()
+                    sums[1] += abs(error1).toLong()
+                    sums[2] += abs(error2).toLong()
+                    sums[3] += abs(error3).toLong()
+                    sums[4] += abs(error4).toLong()
+                }
+                last0 = error0
+                last1 = error1
+                last2 = error2
+                last3 = error3
+            }
+            return (0..minOf(MAX_ORDER, size - 1)).minBy { sums[it] }
         }
 
         private fun bestRice(part: Int): Int {
+            val range = range(part)
             var sum = 0L
-            for (i in range(part)) sum += zigzag(errors[i]).toLong() and 0xFFFFFFFFL
-            val count = maxOf(1, range(part).count())
+            for (i in range) sum += zigzag(errors[i])
+            val count = maxOf(1, range.count())
             val near = 63 - java.lang.Long.numberOfLeadingZeros(maxOf(1L, sum / count))
             return (maxOf(0, near - 1)..minOf(MAX_RICE, near + 1)).minBy { riceCost(part, it) }
         }
 
         private fun riceCost(part: Int, k: Int): Long {
-            var cost = 5L
-            for (i in range(part)) cost += (zigzag(errors[i]) ushr k) + 1 + k
+            val range = range(part)
+            var cost = 5L + range.count() * (1L + k)
+            for (i in range) cost += zigzag(errors[i]) ushr k
             return cost
         }
     }
@@ -233,15 +261,15 @@ object Flac {
         return crc and ((1 shl width) - 1)
     }
 
-    private fun crc8(bytes: ByteArray, length: Int): Int {
+    private fun crc8(bytes: ByteArray, start: Int, end: Int): Int {
         var crc = 0
-        for (i in 0 until length) crc = CRC8[crc xor (bytes[i].toInt() and 0xFF)]
+        for (i in start until end) crc = CRC8[crc xor (bytes[i].toInt() and 0xFF)]
         return crc
     }
 
-    private fun crc16(bytes: ByteArray, length: Int): Int {
+    private fun crc16(bytes: ByteArray, start: Int, end: Int): Int {
         var crc = 0
-        for (i in 0 until length) {
+        for (i in start until end) {
             crc = ((crc shl 8) and 0xFFFF) xor CRC16[(crc shr 8) xor (bytes[i].toInt() and 0xFF)]
         }
         return crc
@@ -255,12 +283,6 @@ object Flac {
             private set
         private var pending = 0L
         private var count = 0 // bits waiting in `pending`, always fewer than 8
-
-        fun clear() {
-            length = 0
-            pending = 0
-            count = 0
-        }
 
         fun put(value: Int, width: Int) {
             pending = (pending shl width) or (value.toLong() and ((1L shl width) - 1))
@@ -285,6 +307,8 @@ object Flac {
         fun align() {
             if (count > 0) put(0, 8 - count)
         }
+
+        fun writeTo(out: OutputStream) = out.write(bytes, 0, length)
 
         fun toByteArray() = bytes.copyOf(length)
     }

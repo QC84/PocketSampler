@@ -25,7 +25,7 @@ Opening the APK on the phone may work too, but it failed on the phone used for t
 
 ## Use
 
-1. Choose how much to keep, from 1 to 10 minutes, and press **Start**.
+1. Choose the buffer length, from 1 to 10 minutes, and press **Start**.
 2. Android asks for the *microphone* permission, then whether PocketSampler may
    *record the screen*. Both are the only way to hear other apps: the microphone
    isn't used, and no picture is recorded. The second question comes back at

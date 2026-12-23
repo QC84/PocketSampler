@@ -4,7 +4,9 @@ import android.content.ContentResolver
 import android.content.ContentValues
 import android.net.Uri
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Log
 import java.io.BufferedOutputStream
 import java.io.IOException
 import java.time.LocalDateTime
@@ -34,10 +36,14 @@ fun saveCatch(resolver: ContentResolver, sound: Snapshot, rate: Int, name: Strin
         put(MediaStore.MediaColumns.RELATIVE_PATH, FOLDER)
         put(MediaStore.MediaColumns.IS_PENDING, 1)
     }) ?: throw IOException("Android gave no place for the file")
+    val begun = SystemClock.elapsedRealtime()
     try {
         val stream = resolver.openOutputStream(file) ?: throw IOException("can't open $file")
         BufferedOutputStream(stream).use { Flac.write(sound, rate, emptyMap(), it) }
+        val written = SystemClock.elapsedRealtime()
         resolver.update(file, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        val done = SystemClock.elapsedRealtime()
+        Log.i(TAG, "Saved ${sound.size / rate} s of sound: written in ${written - begun} ms, shown in ${done - written} ms")
     } catch (e: Exception) {
         // Never leave half a file. The sound is still in memory.
         runCatching { resolver.delete(file, null, null) }

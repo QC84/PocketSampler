@@ -33,7 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -188,7 +188,7 @@ private fun Running(state: CatchState, onSave: () -> Unit, onStop: () -> Unit) {
     }
     OutlinedButton(onStop, Modifier.fillMaxWidth()) { Text(stringResource(R.string.stop)) }
     Text(
-        stringResource(R.string.running_help, state.totalSeconds / 60, FOLDER),
+        stringResource(R.string.running_help, FOLDER),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -221,12 +221,25 @@ private fun phoneMemory(context: Context): Long {
 
 @Composable
 private fun Rename(saved: Save.Done, onRename: (Uri, String) -> Unit) {
-    var name by remember(saved.file, saved.name) { mutableStateOf(saved.name) }
+    // Kept when the phone is turned.
+    var name by rememberSaveable(saved.file, saved.name) { mutableStateOf(saved.name) }
+    // Once the file has its name, only a button is left.
+    var open by rememberSaveable(saved.file, saved.renames) {
+        mutableStateOf(saved.renames == 0 || saved.renameFailed)
+    }
+    if (!open) {
+        OutlinedButton({ open = true }) { Text(stringResource(R.string.rename)) }
+        return
+    }
     val focus = LocalFocusManager.current
-    val changed = safeName(name).let { it.isNotEmpty() && it != saved.name }
+    val wanted = safeName(name)
     val rename = {
         focus.clearFocus() // closes the keyboard
-        if (changed) onRename(saved.file, name)
+        when (wanted) {
+            "" -> {}
+            saved.name -> open = false // that name is fine
+            else -> onRename(saved.file, name)
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
@@ -238,7 +251,7 @@ private fun Rename(saved: Save.Done, onRename: (Uri, String) -> Unit) {
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { rename() }),
         )
-        OutlinedButton(rename, enabled = changed) { Text(stringResource(R.string.rename)) }
+        OutlinedButton(rename, enabled = wanted.isNotEmpty()) { Text(stringResource(R.string.ok)) }
     }
 }
 

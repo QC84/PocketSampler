@@ -74,6 +74,18 @@ class Snapshot(
             ((block[at + 1].toInt() and 0xFF) shl 8) or
             (block[at + 2].toInt() shl 16) // keeps the sign
     }
+
+    /** Gives all the sound to [use], as raw bytes, in order: bytes, where to start, how many. */
+    fun forEachPart(use: (ByteArray, Int, Int) -> Unit) {
+        var frame = skipped
+        val end = skipped + size
+        while (frame < end) {
+            val from = frame % blockFrames
+            val count = minOf(blockFrames - from, end - frame)
+            use(blocks[frame / blockFrames], from * FRAME_BYTES, count * FRAME_BYTES)
+            frame += count
+        }
+    }
 }
 
 fun to24Bits(value: Float): Int {

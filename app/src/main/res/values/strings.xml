@@ -4,7 +4,7 @@
     <string name="channel">Catching</string>
 
     <string name="off">Ready</string>
-    <string name="off_help">Keeps the last minutes of what your phone is playing. Heard something good? Save it.</string>
+    <string name="off_help">Keeps the last seconds of what your phone is playing. Heard something good? Save it.</string>
     <string name="catching">Catching</string>
     <string name="silent">Nothing to hear</string>
     <string name="silent_help">If something is playing, that app probably refuses to be recorded. Spotify and SoundCloud do.</string>
@@ -19,9 +19,9 @@
     <string name="clipping">The sound is as loud as it can be, and may be distorted.</string>
 
     <string name="how_much">Buffer length</string>
-    <string name="minutes">%1$d min</string>
+    <string name="seconds">%1$d s</string>
     <string name="choose">Choose a length to start.</string>
-    <string name="memory">The buffer will use up to %1$d MB of memory (%2$s%%).</string>
+    <string name="memory">The buffer will use up to %1$d MB of memory.</string>
     <string name="memory_used">Memory used: %1$d MB (%2$s%%)</string>
     <string name="start">Start</string>
     <string name="consent_help">Android will ask if PocketSampler may record the screen. That is the only way to get the sound. No picture is recorded, and the microphone is not used.</string>
@@ -37,7 +37,7 @@
     <string name="ask_stop">Stop catching?</string>
     <string name="ask_stop_help">The buffer will be emptied. What isn\'t saved is lost.</string>
     <string name="cancel">Cancel</string>
-    <string name="keeps_last">Buffer: the last %1$d min.</string>
+    <string name="keeps_last">Buffer: the last %1$d s.</string>
     <string name="running_help">Save writes the whole buffer to %1$s. You can also do it from the notification. Stop empties the buffer.</string>
 
     <string name="saving">Saving…</string>
@@ -76,6 +76,9 @@
     <string name="loop">Loop</string>
     <string name="cant_play">The sound can\'t be played. Try again.</string>
     <string name="save_sample">Save this sample</string>
+    <string name="tags" translatable="false">Tags</string>
+    <string name="used_before">Used before</string>
+    <string name="remove_tag">Remove the tag %1$s</string>
     <string name="no_space_for_sample">Not saved: the phone is full. Free some space, then save again. Your markers are still here.</string>
     <string name="sample_failed">Not saved: the file couldn\'t be written. Try again. Your markers are still here.</string>
 </resources>

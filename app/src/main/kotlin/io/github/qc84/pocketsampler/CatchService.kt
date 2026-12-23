@@ -241,7 +241,7 @@ class CatchService : Service() {
             state.phase == Phase.STOPPED -> getString(R.string.stopped_help)
             state.phase == Phase.STOPPING -> getString(R.string.stopping_help)
             state.verdict == Verdict.SILENT -> getString(R.string.silent_help)
-            else -> getString(R.string.keeps_last, state.totalSeconds / 60)
+            else -> getString(R.string.keeps_last, state.totalSeconds)
         }
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)

@@ -61,6 +61,7 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
     var save by mutableStateOf<Save>(Save.None)
         private set
 
+    private val known = KnownTags(app)
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val audio = app.getSystemService(AudioManager::class.java)
@@ -226,19 +227,24 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
 
     fun suggestedName(recording: Recording) = sampleName(recording.name, marks.start / recording.rate)
 
-    fun save(typed: String) {
+    /** Used before, and how many times. */
+    fun knownTags() = known.all()
+
+    fun save(typed: String, chosen: List<String>) {
         val recording = (stage as? Stage.Cutting)?.recording ?: return
         val name = safeName(typed).ifEmpty { safeName(suggestedName(recording)) }
         val slice = recording.slice(marks.start, marks.end)
         val from = preciseClock(marks.start, recording.rate)
         val to = preciseClock(marks.end, recording.rate)
-        val tags = mapOf(
+        val tags = mutableMapOf(
             "TITLE" to typed.trim().ifEmpty { name },
             "COMMENT" to "From ${recording.name}.flac, $from to $to", // like scarve
         )
+        if (chosen.isNotEmpty()) tags["GENRE"] = chosen.joinToString("; ") // like scarve too
         save = Save.Saving
         worker.execute {
             val result = save(app.contentResolver, slice, recording.rate, SAMPLES, name, tags)
+            if (result is Save.Done) known.add(chosen)
             // Another recording may be open by now.
             main.post { if ((stage as? Stage.Cutting)?.recording === recording) save = result }
         }

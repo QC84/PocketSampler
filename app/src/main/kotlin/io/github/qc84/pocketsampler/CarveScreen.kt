@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,24 +23,33 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldLabelPosition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,13 +66,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -90,6 +101,7 @@ private val Wave = Color(0xFF6FB7E8)
 private val WaveOutside = Color(0xFF38464F)
 private val LoopOn = Color(0xFF2F6B4F)
 private val ShiftOn = Color(0xFFFFE3C2)
+private val TagBox = Color(0xFF2B4257)
 private val Unselected = Color(0xFFA9B2BC)
 
 // ---- the list ---------------------------------------------------------------
@@ -171,9 +183,10 @@ fun CarveScreen(carving: Carving, recording: Recording, onBack: () -> Unit) {
     if (naming) {
         NameSample(
             suggested = carving.suggestedName(recording),
-            onSave = {
+            known = remember { carving.knownTags() },
+            onSave = { name, tags ->
                 naming = false
-                carving.save(it)
+                carving.save(name, tags)
             },
             onCancel = { naming = false },
         )
@@ -230,9 +243,9 @@ private fun MarkersAndLoop(carving: Carving, rate: Int) = Row(horizontalArrangem
     ) { carving.goTo(Marker.END) }
 }
 
-/** Material's own chips leave too little room for the times. */
+/** Material's own chips are too wide: the times, or six lengths, need the room. */
 @Composable
-private fun Toggle(
+fun Toggle(
     label: String, on: Boolean, color: Color, textColor: Color, modifier: Modifier, onClick: () -> Unit,
 ) = Surface(
     selected = on,
@@ -573,22 +586,105 @@ private fun Waves(carving: Carving, recording: Recording, cursor: () -> Int, mod
 }
 
 @Composable
-private fun NameSample(suggested: String, onSave: (String) -> Unit, onCancel: () -> Unit) {
+private fun NameSample(
+    suggested: String, known: Map<String, Int>, onSave: (String, List<String>) -> Unit, onCancel: () -> Unit,
+) {
     var name by rememberSaveable { mutableStateOf(suggested) }
+    var tags by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val typing = rememberTextFieldState() // the tag that isn't finished yet
+    val save = { onSave(name, (tags + typedTags(typing.text.toString())).distinct()) }
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.save_sample)) },
         text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(stringResource(R.string.new_name)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onSave(name) }),
-            )
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.new_name)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                )
+                TagField(
+                    tags, typing,
+                    onAdd = { tags = (tags + it).distinct() },
+                    onRemove = { tags = tags - it },
+                    onDone = save,
+                )
+                val suggestions = suggestTags(known, typing.text.toString(), tags)
+                if (suggestions.isNotEmpty()) {
+                    Text(stringResource(R.string.used_before), style = MaterialTheme.typography.bodySmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (tag in suggestions) SuggestionChip(
+                            onClick = {
+                                tags = tags + tag
+                                typing.clearText()
+                            },
+                            label = { Text(tag) },
+                        )
+                    }
+                }
+            }
         },
-        confirmButton = { TextButton({ onSave(name) }) { Text(stringResource(R.string.save)) } },
+        confirmButton = { TextButton(save) { Text(stringResource(R.string.save)) } },
         dismissButton = { TextButton(onCancel) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** A text field where each finished tag sits in its own small box. A tap on it removes it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TagField(
+    tags: List<String>, typing: TextFieldState,
+    onAdd: (List<String>) -> Unit, onRemove: (String) -> Unit, onDone: () -> Unit,
+) {
+    val touches = remember { MutableInteractionSource() }
+    val colors = MaterialTheme.colorScheme
+    val box = OutlinedTextFieldDefaults.decorator(
+        typing,
+        enabled = true,
+        lineLimits = TextFieldLineLimits.SingleLine,
+        outputTransformation = null,
+        interactionSource = touches,
+        labelPosition = TextFieldLabelPosition.Cutout(isAlwaysMinimized = true), // the tags need the room
+        label = { Text(stringResource(R.string.tags)) },
+    )
+    BasicTextField(
+        typing,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp), // the label is on the border
+        inputTransformation = {
+            // A space ends the tag. Several may come at once, when they are pasted.
+            val text = asCharSequence().toString()
+            val end = text.indexOfLast(Char::isWhitespace) + 1
+            if (end > 0) onAdd(typedTags(text.take(end)))
+            val rest = withoutSeparators(text.drop(end))
+            if (rest != text) replace(0, length, rest)
+        },
+        lineLimits = TextFieldLineLimits.SingleLine,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+        cursorBrush = SolidColor(colors.primary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        onKeyboardAction = { onDone() },
+        interactionSource = touches,
+        decorator = { text ->
+            box.Decoration {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (tag in tags) {
+                        val remove = stringResource(R.string.remove_tag, tag)
+                        Surface(
+                            onClick = { onRemove(tag) },
+                            modifier = Modifier.semantics { contentDescription = remove },
+                            shape = MaterialTheme.shapes.large, color = TagBox, contentColor = Color.White,
+                        ) { Text("$tag ✕", Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) }
+                    }
+                    Box(Modifier.widthIn(min = 60.dp)) { text() }
+                }
+            }
+        },
     )
 }

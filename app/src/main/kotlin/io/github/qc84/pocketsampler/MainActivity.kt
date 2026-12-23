@@ -24,7 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-private const val MINUTES = "minutes"
+private const val SECONDS = "seconds"
 private val FLAC_TYPES = arrayOf("audio/flac", "audio/x-flac") // apps don't agree on its name
 
 /**
@@ -34,7 +34,7 @@ private val FLAC_TYPES = arrayOf("audio/flac", "audio/x-flac") // apps don't agr
  * the consent to record (at every start), then hands it to [CatchService].
  */
 class MainActivity : ComponentActivity() {
-    private var minutes by mutableIntStateOf(0) // 0: not chosen yet, there is no guessed default
+    private var seconds by mutableIntStateOf(0) // 0: not chosen yet, there is no guessed default
     private var refused by mutableStateOf(false)
 
     private val carving by viewModels<Carving>()
@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val consent = result.data
             if (result.resultCode == RESULT_OK && consent != null) {
-                CatchService.start(this, minutes * 60, consent)
+                CatchService.start(this, seconds, consent)
             }
         }
 
@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
         // The app is always dark, whatever the phone's theme.
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
-        minutes = getPreferences(MODE_PRIVATE).getInt(MINUTES, 0)
+        seconds = getPreferences(MODE_PRIVATE).getInt(SECONDS, 0)
         setContent {
             val state by Catch.state.collectAsStateWithLifecycle()
             AppTheme {
@@ -72,12 +72,11 @@ class MainActivity : ComponentActivity() {
                     Stage.Catching -> CatchScreen(
                         state = state,
                         meters = Catch.meters,
-                        minutes = minutes,
-                        choices = bufferChoices(Runtime.getRuntime().maxMemory()),
+                        seconds = seconds,
                         refused = refused,
-                        onMinutes = {
-                            minutes = it
-                            getPreferences(MODE_PRIVATE).edit { putInt(MINUTES, it) }
+                        onSeconds = {
+                            seconds = it
+                            getPreferences(MODE_PRIVATE).edit { putInt(SECONDS, it) }
                         },
                         onStart = ::start,
                         onSave = { startService(CatchService.intent(this, CatchService.ACTION_SAVE)) },

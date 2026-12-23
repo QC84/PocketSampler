@@ -31,7 +31,7 @@ class LibraryTest {
 
     @Test
     fun `memory in percent`() {
-        assertEquals("2.9", percent(bufferBytes(10), 6_000_000_000, Locale.ENGLISH))
-        assertEquals("2,9", percent(bufferBytes(10), 6_000_000_000, Locale.FRENCH))
+        assertEquals("2.9", percent(172_800_000, 6_000_000_000, Locale.ENGLISH))
+        assertEquals("2,9", percent(172_800_000, 6_000_000_000, Locale.FRENCH))
     }
 }

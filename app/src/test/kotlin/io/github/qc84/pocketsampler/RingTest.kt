@@ -60,11 +60,9 @@ class RingTest {
     }
 
     @Test
-    fun `no more than half of the memory`() {
-        val mb = 1024L * 1024
-        assertEquals(listOf(1, 2, 5, 10), bufferChoices(512 * mb))
-        assertEquals(listOf(1, 2, 5), bufferChoices(256 * mb))
-        assertEquals(listOf(1), bufferChoices(16 * mb)) // there is always one
+    fun `memory of the buffer`() {
+        assertEquals(1, bufferMegabytes(5))
+        assertEquals(16, bufferMegabytes(60))
     }
 
     @Test

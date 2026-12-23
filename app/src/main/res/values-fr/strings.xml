@@ -3,7 +3,7 @@
     <string name="channel">Capture</string>
 
     <string name="off">Prêt</string>
-    <string name="off_help">Garde les dernières minutes de ce que joue ton téléphone. Un son te plaît ? Enregistre-le.</string>
+    <string name="off_help">Garde les dernières secondes de ce que joue ton téléphone. Un son te plaît ? Enregistre-le.</string>
     <string name="catching">Capture en cours</string>
     <string name="silent">Aucun son</string>
     <string name="silent_help">Si quelque chose joue, cette app refuse sans doute d\'être enregistrée. C\'est le cas de Spotify et de SoundCloud.</string>
@@ -18,9 +18,9 @@
     <string name="clipping">Le son est au maximum, il risque d\'être déformé.</string>
 
     <string name="how_much">Durée du buffer</string>
-    <string name="minutes">%1$d min</string>
+    <string name="seconds">%1$d s</string>
     <string name="choose">Choisis une durée pour démarrer.</string>
-    <string name="memory">Le buffer prendra jusqu\'à %1$d Mo de mémoire (%2$s %%).</string>
+    <string name="memory">Le buffer prendra jusqu\'à %1$d Mo de mémoire.</string>
     <string name="memory_used">Mémoire utilisée : %1$d Mo (%2$s %%)</string>
     <string name="start">Démarrer</string>
     <string name="consent_help">Android va demander si PocketSampler peut enregistrer l\'écran. C\'est le seul moyen d\'obtenir le son. Aucune image n\'est enregistrée et le micro n\'est pas utilisé.</string>
@@ -35,7 +35,7 @@
     <string name="ask_stop">Arrêter la capture ?</string>
     <string name="ask_stop_help">Le buffer sera vidé. Ce qui n\'est pas enregistré sera perdu.</string>
     <string name="cancel">Annuler</string>
-    <string name="keeps_last">Buffer : les %1$d dernières minutes.</string>
+    <string name="keeps_last">Buffer : les dernières %1$d s.</string>
     <string name="running_help">Enregistrer écrit tout le buffer dans %1$s. C\'est aussi possible depuis la notification. Arrêter vide le buffer.</string>
 
     <string name="saving">Enregistrement…</string>
@@ -72,6 +72,8 @@
     <string name="loop">Boucle</string>
     <string name="cant_play">Impossible de jouer le son. Réessaie.</string>
     <string name="save_sample">Enregistrer ce sample</string>
+    <string name="used_before">Déjà utilisés</string>
+    <string name="remove_tag">Retirer le tag %1$s</string>
     <string name="no_space_for_sample">Pas enregistré : le téléphone est plein. Libère de la place, puis réessaie. Tes marqueurs sont toujours là.</string>
     <string name="sample_failed">Pas enregistré : le fichier n\'a pas pu être écrit. Réessaie. Tes marqueurs sont toujours là.</string>
 </resources>

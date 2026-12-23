@@ -22,7 +22,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -81,10 +80,9 @@ fun AppTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = Colo
 fun CatchScreen(
     state: CatchState,
     meters: StateFlow<Meters>,
-    minutes: Int,
-    choices: List<Int>,
+    seconds: Int,
     refused: Boolean,
-    onMinutes: (Int) -> Unit,
+    onSeconds: (Int) -> Unit,
     onStart: () -> Unit,
     onSave: () -> Unit,
     onAskStop: () -> Unit,
@@ -118,7 +116,7 @@ fun CatchScreen(
         if (state.phase == Phase.CATCHING || state.phase == Phase.STOPPED) {
             Running(state, meters, onSave, onAskStop)
         } else if (state.phase != Phase.STOPPING) {
-            Ready(minutes, choices, refused, onMinutes, onStart, onSettings)
+            Ready(seconds, refused, onSeconds, onStart, onSettings)
         }
         saveText(LocalContext.current, state.save)?.let {
             val failed = state.save is Save.Failed || (state.save as? Save.Done)?.trouble != null
@@ -156,28 +154,26 @@ private fun Status(state: CatchState) {
 
 @Composable
 private fun Ready(
-    minutes: Int,
-    choices: List<Int>,
+    seconds: Int,
     refused: Boolean,
-    onMinutes: (Int) -> Unit,
+    onSeconds: (Int) -> Unit,
     onStart: () -> Unit,
     onSettings: () -> Unit,
 ) {
     Text(stringResource(R.string.how_much), style = MaterialTheme.typography.titleMedium)
+    val colors = MaterialTheme.colorScheme
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (choice in choices) {
-            FilterChip(
-                selected = choice == minutes,
-                onClick = { onMinutes(choice) },
-                label = { Text(stringResource(R.string.minutes, choice)) },
-            )
+        for (length in LENGTHS) {
+            Toggle(
+                stringResource(R.string.seconds, length), length == seconds,
+                colors.secondaryContainer, colors.onSecondaryContainer, Modifier.weight(1f),
+            ) { onSeconds(length) }
         }
     }
-    val chosen = minutes in choices
+    val chosen = seconds in LENGTHS
     Text(
         if (chosen) {
-            val share = percent(bufferBytes(minutes), phoneMemory(LocalContext.current))
-            stringResource(R.string.memory, bufferMegabytes(minutes), share)
+            stringResource(R.string.memory, bufferMegabytes(seconds))
         } else {
             stringResource(R.string.choose)
         },

@@ -1,12 +1,12 @@
 # PocketSampler
 
-Keeps the last few minutes of whatever your phone is playing in memory. When you
+Keeps the last seconds, up to a minute, of whatever your phone is playing in memory. When you
 hear something worth keeping, press **Save**: the sound becomes a FLAC file.
 
-Then cut samples from it with your fingers, and save them as files of their own.
+Then cut samples from it with your fingers, and save them with a name and tags.
 
 It brings [scatch](https://github.com/QC84/sample-catcher) and
-[scarve](https://github.com/QC84/sample-carver) to Android. Tags come later.
+[scarve](https://github.com/QC84/sample-carver) to Android. Finding samples by tag comes later.
 
 Made for a Google Pixel 4 XL with Android 13. It needs Android 13 or later.
 
@@ -29,7 +29,7 @@ Opening the APK on the phone may work too, but it failed on the phone used for t
 
 ## Use
 
-1. Choose the buffer length, from 1 to 10 minutes, and press **Start**.
+1. Choose the buffer length, from 5 to 60 seconds, and press **Start**.
 2. Android asks for the *microphone* permission, then whether PocketSampler may
    *record the screen*. Both are the only way to hear other apps: the microphone
    isn't used, and no picture is recorded. The second question comes back at
@@ -69,8 +69,11 @@ The strip at the top is the whole recording, with a frame around the part shown 
 | **Play** | Listen to the sample, from Start |
 | **Shift** | Hold it, or tap it to keep it on: **Play** starts from the cursor, and **◀ ▶ − +** go 10 times slower |
 | **Loop** | Play it again and again. Works while it plays too |
-| **Save this sample** | Choose a name and save |
+| **Save this sample** | Choose a name, add tags if you like, and save |
 
+- **Tags** are single words, always in lowercase: a space ends one, so write `lo-fi`. Tap a tag to
+  remove it, or one of those used before to add it. They are written inside the sample as its
+  genre, like in scarve.
 - While it plays, the markers can't move, and the screen stays on. The sound stops when you
   leave the app, when the phone rings, or when the headphones are unplugged.
 - Other apps make a pause while you listen, except while catching: that would leave a
@@ -104,8 +107,7 @@ silent for PocketSampler, which then says **Nothing to hear** after 5 seconds.
 
 ### Memory
 
-About 17 MB per minute, so 165 MB for 10 minutes. The lengths offered never take
-more than half of what Android allows the app. While it runs, the screen shows what the
+1 MB for 5 seconds, 16 MB for 60. While it runs, the screen shows what the
 whole app really uses, also in percent of the phone's memory.
 
 ### Leaving it on for hours
@@ -120,7 +122,7 @@ nothing is written on the phone until you press **Save**. What to know:
 ## How it works
 
 ```
-other apps ──► CatchService ──► Ring (the last minutes, in memory)
+other apps ──► CatchService ──► Ring (the last seconds, in memory)
 Save       ──► Ring.snapshot() ──► Flac ──► Music/PocketSampler/Raw
 
 a capture  ──► Unflac ──► Recording (a temporary file, and a summary to draw)

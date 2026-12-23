@@ -6,6 +6,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.RemoteInput
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -17,6 +18,7 @@ import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -27,9 +29,13 @@ import android.util.Log
 import java.time.LocalDateTime
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
-private const val TAG = "PocketSampler"
 const val RATE = 48_000
 private const val CHUNK = RATE / 20 // read 20 times per second: also how often the meters move
 private const val CHANNEL_ID = "catch"
@@ -50,7 +56,7 @@ class CatchService : Service() {
 
     // One at a time: a second save waits for the first. Its sound is frozen at once.
     private val saver = Executors.newSingleThreadExecutor()
-    private var shown: List<Any>? = null // what the notification says now
+    private val scope = MainScope()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -58,18 +64,27 @@ class CatchService : Service() {
         when (intent?.action) {
             ACTION_START -> start(intent)
             ACTION_SAVE -> save()
-            ACTION_STOP -> stopSelf()
+            ACTION_RENAME -> rename(intent)
+            ACTION_STOP -> stop()
         }
         // A tap on an old notification may start us with nothing to do.
         if (ring == null) stopSelf()
         return START_NOT_STICKY // the sound would be gone anyway
     }
 
+    /** A save that has begun goes to its end first: without us, Android may freeze the app. */
+    private fun stop() {
+        Catch.changes.update { if (it.phase == Phase.OFF) it else it.copy(phase = Phase.STOPPING) }
+        stopCatching()
+        saver.execute { stopSelf() }
+    }
+
     override fun onDestroy() {
+        scope.cancel()
         stopCatching()
         worker?.join()
         projection?.stop()
-        saver.shutdown() // a save that has begun still finishes
+        saver.shutdown()
         // A failure stays on the screen; anything else is over.
         Catch.changes.update { if (it.phase == Phase.FAILED) it else CatchState(save = it.save) }
         super.onDestroy()
@@ -99,6 +114,7 @@ class CatchService : Service() {
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "recording didn't start" }
             ring = sound
             catching = true
+            scope.launch { keepNotificationUpToDate() }
             worker = thread(name = "catch") { listen(recorder, sound) }
         } catch (e: Exception) {
             Log.e(TAG, "Can't start catching", e)
@@ -140,11 +156,14 @@ class CatchService : Service() {
                 val frames = count / CHANNELS
                 ring.write(sound, frames)
                 levels.add(sound, frames)
-                show {
+                Catch.changes.update {
                     it.copy(
                         heldSeconds = ring.size / RATE,
                         left = levels.meters[0],
                         right = levels.meters[1],
+                        leftMarker = levels.markers[0],
+                        rightMarker = levels.markers[1],
+                        clip = levels.clip,
                         verdict = levels.verdict,
                     )
                 }
@@ -155,7 +174,13 @@ class CatchService : Service() {
             catching = false
             recorder.release()
             // Keep the service, and the sound it holds: it can still be saved.
-            show { it.copy(phase = Phase.STOPPED, left = FLOOR_DB, right = FLOOR_DB) }
+            Catch.changes.update {
+                it.copy(
+                    phase = if (it.phase == Phase.STOPPING) Phase.STOPPING else Phase.STOPPED,
+                    left = FLOOR_DB, right = FLOOR_DB,
+                    leftMarker = FLOOR_DB, rightMarker = FLOOR_DB, clip = false,
+                )
+            }
         }
     }
 
@@ -166,35 +191,38 @@ class CatchService : Service() {
     private fun save() {
         val sound = ring?.snapshot() ?: return
         if (sound.size == 0) {
-            show { it.copy(save = Save.Failed(Save.Reason.NOTHING_YET)) }
+            Catch.changes.update { it.copy(save = Save.Failed(Save.Reason.NOTHING_YET)) }
             return
         }
         val name = defaultName(LocalDateTime.now())
-        show { it.copy(save = Save.Saving) }
+        Catch.changes.update { it.copy(save = Save.Saving) }
         saver.execute {
             val result = try {
-                Save.Done(saveCatch(contentResolver, sound, RATE, name))
+                saveCatch(contentResolver, sound, RATE, name)
             } catch (e: Exception) {
                 Log.e(TAG, "Can't save", e)
                 Save.Failed(if (diskFull(e)) Save.Reason.NO_SPACE else Save.Reason.OTHER)
             }
-            show { it.copy(save = result) }
+            Catch.changes.update { it.copy(save = result) }
         }
     }
 
     private fun diskFull(e: Throwable): Boolean =
         generateSequence(e) { it.cause }.any { it is ErrnoException && it.errno == OsConstants.ENOSPC }
 
-    /** Tell the screen, and the notification if it has something new to say. */
-    private fun show(change: (CatchState) -> CatchState) {
-        Catch.changes.update(change)
-        synchronized(this) {
-            val state = Catch.state.value
-            val says = listOf(state.phase, state.verdict == Verdict.SILENT, state.save)
-            if (says == shown || state.phase == Phase.OFF) return
-            shown = says
-            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state))
-        }
+    /** The name was typed in the notification itself. */
+    private fun rename(intent: Intent) {
+        val typed = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(EXTRA_NAME) ?: return
+        Catch.rename(this, intent.data ?: return, typed.toString())
+    }
+
+    /** The state changes 20 times per second, but the notification only when its words do. */
+    private suspend fun keepNotificationUpToDate() {
+        val manager = getSystemService(NotificationManager::class.java)
+        Catch.state
+            .distinctUntilChangedBy { listOf(it.phase, it.verdict == Verdict.SILENT, it.save) }
+            .filter { it.phase != Phase.OFF }
+            .collect { manager.notify(NOTIFICATION_ID, notification(it)) }
     }
 
     private fun createChannel() {
@@ -212,10 +240,11 @@ class CatchService : Service() {
         )
         val text = saveText(this, state.save) ?: when {
             state.phase == Phase.STOPPED -> getString(R.string.stopped_help)
+            state.phase == Phase.STOPPING -> getString(R.string.stopping_help)
             state.verdict == Verdict.SILENT -> getString(R.string.silent_help)
             else -> getString(R.string.keeps_last, state.totalSeconds / 60)
         }
-        return Notification.Builder(this, CHANNEL_ID)
+        val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(statusTitle(state)))
             .setContentText(text)
@@ -226,8 +255,8 @@ class CatchService : Service() {
             .setVisibility(Notification.VISIBILITY_PUBLIC) // Save works on the lock screen too
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(button(R.string.save, ACTION_SAVE))
-            .addAction(button(R.string.stop, ACTION_STOP))
-            .build()
+        (state.save as? Save.Done)?.let { builder.addAction(renameButton(it.file)) }
+        return builder.addAction(button(R.string.stop, ACTION_STOP)).build()
     }
 
     private fun button(label: Int, action: String): Notification.Action {
@@ -236,10 +265,24 @@ class CatchService : Service() {
         return Notification.Action.Builder(icon, getString(label), intent).build()
     }
 
+    /** Opens a text field in the notification. Its text comes back in the intent. */
+    private fun renameButton(file: Uri): Notification.Action {
+        val intent = PendingIntent.getService(
+            this, 0, intent(this, ACTION_RENAME).setData(file),
+            PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT, // Android adds the text to it
+        )
+        val icon = Icon.createWithResource(this, R.drawable.ic_notification)
+        return Notification.Action.Builder(icon, getString(R.string.rename), intent)
+            .addRemoteInput(RemoteInput.Builder(EXTRA_NAME).setLabel(getString(R.string.new_name)).build())
+            .build()
+    }
+
     companion object {
         const val ACTION_SAVE = "save"
         const val ACTION_STOP = "stop"
         private const val ACTION_START = "start"
+        private const val ACTION_RENAME = "rename"
+        private const val EXTRA_NAME = "name"
         private const val EXTRA_SECONDS = "seconds"
         private const val EXTRA_CONSENT = "consent"
 

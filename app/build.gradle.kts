@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -13,20 +15,21 @@ android {
         applicationId = "io.github.qc84.pocketsampler"
         minSdk = 33 // Android 13, Quentin's phone
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
     }
 
     // Android only installs an update signed with the same key as before. That key
     // is never in this repository, which anyone can read. Without it, the app is
     // signed with this computer's own debug key.
-    val key = file("pocketsampler.keystore")
+    val key = file("pocketsampler-release.properties")
     if (key.exists()) {
-        signingConfigs.getByName("debug") {
-            storeFile = key
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        val secret = Properties().apply { key.inputStream().use(::load) }
+        signingConfigs.create("pocketsampler") {
+            storeFile = file("pocketsampler-release.keystore")
+            storePassword = secret.getProperty("storePassword")
+            keyAlias = secret.getProperty("keyAlias")
+            keyPassword = secret.getProperty("storePassword")
         }
     }
 
@@ -35,7 +38,7 @@ android {
         isMinifyEnabled = true
         isShrinkResources = true
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-        signingConfig = signingConfigs.getByName("debug")
+        signingConfig = signingConfigs.findByName("pocketsampler") ?: signingConfigs.getByName("debug")
     }
 
     buildFeatures.compose = true

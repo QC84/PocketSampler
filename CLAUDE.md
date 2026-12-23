@@ -17,8 +17,8 @@ tried it, not before.
 ```
 
 - An APK only installs over another one signed with the same key. That key,
-  `app/pocketsampler.keystore`, is kept out of git: this repository is public.
-  Put it back before building an APK for Quentin's phone.
+  `app/pocketsampler-release.keystore` and its `.properties`, is kept out of git: this
+  repository is public. Put both back before building an APK for Quentin's phone.
 - Tests cover the ring, the levels and the FLAC files. Capture, permissions and the
   notification need checking on a phone.
 - To check the FLAC files with another program: `FLAC_DIR=/some/folder ./gradlew testDebugUnitTest`.

@@ -27,11 +27,17 @@ from there.
 3. Listen to your music or radio in any app.
 4. Press **Save**, in PocketSampler or in its notification, which also works on the
    lock screen. You keep listening, and it keeps catching.
+5. The file is saved at once as `catch-<date>-<time>.flac`. To give it a name, use the
+   field that appears in the app, or **Rename** in the notification.
 
-The files are in `Music/PocketSampler`, called `catch-<date>-<time>.flac`. They are
-24-bit, stereo, 48 kHz. An existing file is never replaced.
+The files are in `Music/PocketSampler/Raw`: 24-bit, stereo, 48 kHz. An existing file is
+never replaced: if a name is taken, `-2` is added. Spaces become `-`, like in scarve.
 
-**Stop** forgets the sound that isn't saved.
+**Stop** forgets the sound that isn't saved. A save that has begun goes to its end.
+
+The meters work like those of `scatch monitor`: up at once, then down at 20 dB per
+second. The white marker shows the latest peak, and **CLIP** stays red for 2 seconds
+after the loudest level a file can hold.
 
 ### Which apps can be recorded
 
@@ -42,7 +48,7 @@ silent for PocketSampler, which then says **Nothing to hear** after 5 seconds.
 |---|---|
 | Deezer, YouTube, YouTube Music, Apple Music, Amazon Music | Should work, [according to RootlessJamesDSP](https://github.com/timschneeb/RootlessJamesDSP), which listens in the same way |
 | Spotify, SoundCloud | Refuse, according to the same list |
-| Radio France, Firefox, Chrome | Not known yet |
+| Radio France, Firefox, Chrome | Tried on the Pixel 4 XL |
 
 ### When something goes wrong
 
@@ -55,13 +61,14 @@ silent for PocketSampler, which then says **Nothing to hear** after 5 seconds.
 ### Memory
 
 About 17 MB per minute, so 165 MB for 10 minutes. The lengths offered never take
-more than half of what Android allows the app.
+more than half of what Android allows the app. While it runs, the screen shows what the
+whole app really uses, also in percent of the phone's memory.
 
 ## How it works
 
 ```
 other apps ──► CatchService ──► Ring (the last minutes, in memory)
-Save       ──► Ring.snapshot() ──► Flac ──► Music/PocketSampler
+Save       ──► Ring.snapshot() ──► Flac ──► Music/PocketSampler/Raw
 ```
 
 The code in `app/src/main/kotlin/` is commented for learning. Start with

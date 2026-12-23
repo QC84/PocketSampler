@@ -1,0 +1,62 @@
+# Publishes the app on the Releases page, signed with the key kept in this
+# repository's secrets. Runs when a new version number reaches main, or by hand from
+# any branch, to try a version before merging it:
+#   gh workflow run release.yml --ref the-branch
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # to create the release
+
+concurrency: release # one at a time
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is this version new?
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^val version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' app/build.gradle.kts)
+          [ -n "$version" ] || { echo "::error::No version like 0.2.0 in app/build.gradle.kts"; exit 1; }
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version"; then
+            echo "::notice::v$version is already published. Change the version to publish again."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v4
+        if: steps.version.outputs.new
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.version.outputs.new
+      - name: Lint and tests
+        if: steps.version.outputs.new
+        run: ./gradlew lintDebug testDebugUnitTest
+      - name: Build and sign
+        if: steps.version.outputs.new
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE_BASE64 }}
+          PROPERTIES: ${{ secrets.KEYSTORE_PROPERTIES }}
+        run: |
+          # Without the key, the app would be signed with another one and never install as an update.
+          [ -n "$KEYSTORE" ] && [ -n "$PROPERTIES" ] || { echo "::error::The signing key is missing from the repository's secrets"; exit 1; }
+          echo "$KEYSTORE" | base64 -d > app/pocketsampler-release.keystore
+          echo "$PROPERTIES" > app/pocketsampler-release.properties
+          ./gradlew assembleRelease
+          mv app/build/outputs/apk/release/app-release.apk PocketSampler.apk
+      - name: Publish
+        if: steps.version.outputs.new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: gh release create "$TAG" PocketSampler.apk --target "$GITHUB_SHA" --title "PocketSampler ${TAG#v}" --generate-notes --latest

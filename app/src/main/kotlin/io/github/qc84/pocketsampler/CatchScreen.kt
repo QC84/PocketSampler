@@ -101,7 +101,13 @@ fun CatchScreen(
         Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, color = Orange)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.app_name), Modifier.weight(1f),
+                style = MaterialTheme.typography.titleLarge, color = Orange,
+            )
+            OutlinedButton(onCaptures) { Text(stringResource(R.string.cut)) }
+        }
         Status(state)
         if (state.phase == Phase.CATCHING || state.phase == Phase.STOPPED) {
             Running(state, onSave, onAskStop)
@@ -113,7 +119,6 @@ fun CatchScreen(
             Text(it, color = if (failed) Red else Green)
         }
         (state.save as? Save.Done)?.let { Rename(it, onRename) }
-        OutlinedButton(onCaptures, Modifier.fillMaxWidth()) { Text(stringResource(R.string.cut)) }
     }
 }
 

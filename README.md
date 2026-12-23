@@ -51,7 +51,7 @@ after the loudest level a file can hold.
 
 ### Cutting samples
 
-Press **Cut samples**, then a capture. **Open a file** opens any other FLAC file,
+Press **Cut samples**, at the top, then a capture. **Open a file** opens any other FLAC file,
 mono or stereo. You need it for captures made before the app was last reinstalled:
 Android no longer shows them to PocketSampler, but they are still on the phone.
 

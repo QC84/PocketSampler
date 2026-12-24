@@ -44,9 +44,18 @@ class SmoothClockTest {
         assertTrue(abs(places.last() - (places.size - 1) * STEP) < 0.005 * RATE)
     }
 
+    /** Quentin's Bluetooth earphones: the cursor started, then jumped back. */
+    @Test
+    fun `it does not go back when the first answers are too far ahead`() {
+        val places = play(4) { if (it < PICTURES / 2) 0.3 else 0.0 }
+        assertTrue(steps(places).all { it > STEP * 0.49 })
+        val later = 5 * PICTURES / 2 // two seconds after the answers became right
+        assertEquals(later * STEP, places[later], 0.01 * RATE)
+    }
+
     @Test
     fun `it follows at once when the sound was interrupted`() {
-        val places = play(2) { if (it >= 90) -0.5 else 0.0 }
-        assertEquals((90 * STEP) - 0.5 * RATE, places[90], 1.0)
+        val places = play(2) { if (it >= 90) -1.5 else 0.0 }
+        assertEquals((90 * STEP) - 1.5 * RATE, places[90], 1.0)
     }
 }

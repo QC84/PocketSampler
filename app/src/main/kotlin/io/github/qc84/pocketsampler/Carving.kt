@@ -61,7 +61,7 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
     var save by mutableStateOf<Save>(Save.None)
         private set
 
-    private var silence: Silence? = null
+    private var silence: NearSilence? = null
     private var shown = false // the app is on the screen
 
     private val known = KnownTags(app)
@@ -205,7 +205,7 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
         val recording = (stage as? Stage.Cutting)?.recording ?: return
         if (!shown || silence != null) return
         silence = try {
-            Silence(recording.rate)
+            NearSilence(recording.rate)
         } catch (e: RuntimeException) { // playing may still work, and says so if it doesn't
             Log.w(TAG, "Can't keep the sound output awake", e)
             null

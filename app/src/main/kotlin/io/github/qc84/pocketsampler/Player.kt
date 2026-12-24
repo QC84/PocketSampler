@@ -9,6 +9,7 @@ import android.util.Log
 import java.io.IOException
 import kotlin.concurrent.thread
 import kotlin.math.abs
+import kotlin.random.Random
 
 /**
  * Plays a slice, from [origin] to [end], then again from [start] if [loop].
@@ -51,11 +52,24 @@ class Player(
     private val timestamp = AudioTimestamp()
     private var asked = 0L // when Android last gave a timestamp
     private val clock = SmoothClock(recording.rate)
+    private val created = System.nanoTime()
+
+    private var noted = 0
+
+    /** How far off Android's first answers are depends on the earphones: `adb logcat -s PocketSampler` shows it. */
+    private fun note(now: Long) {
+        if (noted++ >= NOTED) return
+        val heard = timestamp.framePosition * 1000 / recording.rate + (now - timestamp.nanoTime) / 1_000_000
+        Log.i(TAG, "Playing for ${(now - created) / 1_000_000} ms, heard $heard ms, on ${track.routedDevice?.type}")
+    }
 
     /** How many frames came out of the speaker at the time [now], in nanoseconds. */
     private fun heard(now: Long): Long {
         if (asked == 0L || now - asked > ASK_NANOS) {
-            if (track.getTimestamp(timestamp)) asked = now
+            if (track.getTimestamp(timestamp)) {
+                asked = now
+                note(now)
+            }
         }
         if (asked == 0L) return 0 // nothing yet
         val measured = timestamp.framePosition + (now - timestamp.nanoTime) * recording.rate / 1e9
@@ -131,6 +145,7 @@ class Player(
     companion object {
         private const val CHUNK = 1024 // frames given to Android at a time
         private const val WAIT_MS = 5L
+        private const val NOTED = 30 // answers written in logcat: 3 seconds
         private const val ASK_NANOS = 100_000_000L // Android advises against asking for each picture
 
         val ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
@@ -154,22 +169,23 @@ private fun newTrack(rate: Int): AudioTrack {
 }
 
 /**
- * Plays silence until [stop]. Android turns the sound output off after 3 seconds without
- * sound, and it needs time to wake up: the start of the next sample was lost.
+ * Plays a noise too quiet to be heard, until [stop]. Android turns the sound output off
+ * after 3 seconds without sound, and it needs time to wake up: the start of the next sample
+ * was lost. Pure silence isn't enough: Bluetooth earphones may sleep when they receive it.
  *
  * Its track is made like the [Player]'s, or Android could send it to another output.
  */
-class Silence(rate: Int) {
+class NearSilence(rate: Int) {
     @Volatile private var stopping = false
     private val track = newTrack(rate)
     private val feeder: Thread
 
     init {
         track.play()
-        feeder = thread(name = "silence") {
-            val nothing = ByteArray(track.bufferSizeInFrames * FRAME_BYTES)
+        feeder = thread(name = "near silence") {
+            val noise = quietNoise(track.bufferSizeInFrames)
             while (!stopping) {
-                val given = track.write(nothing, 0, nothing.size, AudioTrack.WRITE_NON_BLOCKING)
+                val given = track.write(noise, 0, noise.size, AudioTrack.WRITE_NON_BLOCKING)
                 if (given < 0) {
                     Log.w(TAG, "Can't keep the sound output awake: error $given")
                     break
@@ -195,10 +211,21 @@ class Silence(rate: Int) {
     }
 }
 
+private const val NOISE_PEAK = 4 shl 8 // 4 steps of a 16-bit sound, 78 dB under the maximum
+
+/** In the format that the track plays. Bluetooth keeps 16 bits: less than one step would become silence. */
+fun quietNoise(frames: Int): ByteArray {
+    val bytes = ByteArray(frames * FRAME_BYTES)
+    for (at in bytes.indices step SAMPLE_BYTES) put24Bits(Random.nextInt(-NOISE_PEAK, NOISE_PEAK + 1), bytes, at)
+    return bytes
+}
+
 /**
  * Android's answers about what is heard are a few milliseconds off, now too early, now too
  * late. Zoomed in, that is a lot of pixels. So the cursor advances with time, and only
  * leans towards the answers: it never stops, nor goes back.
+ *
+ * With Bluetooth, the first answers can be a good part of a second too far ahead.
  */
 class SmoothClock(private val rate: Int) {
     private var last = 0L
@@ -219,8 +246,8 @@ class SmoothClock(private val rate: Int) {
     }
 
     private companion object {
-        const val LOST = 0.25 // seconds: too far to catch up smoothly
+        const val LOST = 1.0 // seconds: too far to catch up smoothly
         const val CATCH_UP = 0.5 // seconds it takes, roughly, to correct an error
-        const val LEAN = 0.1 // how much faster or slower than the sound the cursor may go
+        const val LEAN = 0.5 // at most, how much faster or slower than the sound the cursor may go
     }
 }

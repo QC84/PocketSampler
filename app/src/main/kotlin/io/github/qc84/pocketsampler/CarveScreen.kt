@@ -65,11 +65,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -174,7 +176,7 @@ fun CarveScreen(carving: Carving, recording: Recording, onBack: () -> Unit) {
     LaunchedEffect(carving.player) {
         val player = carving.player
         while (player != null && !player.finished) {
-            withFrameNanos { cursor = player.position }
+            withFrameNanos { cursor = player.position(it) }
         }
         cursor = -1
         if (player != null) carving.stopPlaying()
@@ -446,13 +448,16 @@ private class Columns(private val recording: Recording) {
     }
 }
 
+/** Kept as a picture, or the waves would be drawn again each time the cursor above them moves. */
+private fun Modifier.still() = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+
 /** The whole recording, with a frame around the part that is shown below. A finger moves that part. */
 @Composable
 private fun Overview(carving: Carving, recording: Recording, cursor: () -> Int) {
     val columns = remember(recording) { Columns(recording) }
     val whole = remember(recording) { View(recording.size) }
     Box(Modifier.fillMaxWidth().height(48.dp)) {
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().still()) {
             val marks = carving.marks
             columns.draw(
                 this, whole, (whole.share(marks.start.toDouble()) * size.width).toFloat(),
@@ -460,7 +465,7 @@ private fun Overview(carving: Carving, recording: Recording, cursor: () -> Int) 
             )
         }
         Canvas(
-            Modifier.fillMaxSize().systemGestureExclusion().pointerInput(recording) {
+            Modifier.fillMaxSize().graphicsLayer().systemGestureExclusion().pointerInput(recording) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     var x = down.position.x
@@ -495,7 +500,7 @@ private fun DrawScope.line(color: Color, x: Float) =
 private fun Waves(carving: Carving, recording: Recording, cursor: () -> Int, modifier: Modifier) {
     val columns = remember(recording) { Columns(recording) }
     Box(modifier) {
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().still()) {
             val view = carving.view
             val marks = carving.marks
             columns.draw(
@@ -504,7 +509,7 @@ private fun Waves(carving: Carving, recording: Recording, cursor: () -> Int, mod
             )
         }
         Canvas(
-            Modifier.fillMaxSize().systemGestureExclusion().pointerInput(recording) {
+            Modifier.fillMaxSize().graphicsLayer().systemGestureExclusion().pointerInput(recording) {
                 val reach = REACH.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown()

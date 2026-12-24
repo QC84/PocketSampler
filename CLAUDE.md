@@ -23,8 +23,8 @@ tried it, not before.
   fixes, minor for new features, major when he says so. `release.yml` publishes it as a
   GitHub release when it reaches main, or when Quentin runs it by hand on a branch. The
   APK is always called `PocketSampler.apk`: the README's download link needs it.
-- Tests cover the ring, the levels, the FLAC files, the markers, the zoom and the tags. Capture,
-  playback, fingers, permissions and the notification need checking on a phone.
+- Tests cover the ring, the levels, the FLAC files, the markers, the zoom, the tags and
+  how smoothly the play cursor moves. Capture, playback, fingers, permissions and the notification need checking on a phone.
 - To check the FLAC files we write with another program: `FLAC_DIR=/some/folder ./gradlew testDebugUnitTest`.
   To check that we read those of another program: the same with `UNFLAC_DIR`.
 

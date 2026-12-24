@@ -33,6 +33,15 @@ class MarksTest {
     }
 
     @Test
+    fun `a locked marker stays where it is, and the other one still moves`() {
+        val marks = Marks(1000, 200, 600).turnLock(Marker.START)
+        assertEquals(200, marks.moveTo(300).start)
+        assertEquals(500, marks.select(Marker.END).moveTo(500).end)
+        assertEquals(201, marks.select(Marker.END).moveTo(0).end)
+        assertEquals(300, marks.turnLock(Marker.START).moveTo(300).start)
+    }
+
+    @Test
     fun `zooming keeps the place under the fingers, and has limits`() {
         val view = View(1_000_000)
         val closer = view.zoom(4.0, 300_000.0)

@@ -9,6 +9,12 @@ private const val SUGGESTED = 6
 fun typedTags(text: String): List<String> =
     withoutSeparators(text).lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.distinct()
 
+/** How the tags are written in a sample, as its genre, like in scarve. */
+fun joinTags(tags: List<String>) = tags.joinToString("; ")
+
+/** The opposite of [joinTags]. */
+fun splitTags(genre: String?): List<String> = genre.orEmpty().split(';').map(String::trim).filter { it.isNotEmpty() }
+
 /** Commas and semicolons separate the tags in a file: never inside one. */
 fun withoutSeparators(text: String) = text.replace(Regex("[,;]"), "")
 

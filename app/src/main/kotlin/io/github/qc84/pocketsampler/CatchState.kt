@@ -43,6 +43,7 @@ sealed interface Save {
         val name: String,
         val renames: Int = 0,
         val trouble: Trouble? = null,
+        val tags: List<String> = emptyList(), // read back from the file
     ) : Save
 
     /** Why a file couldn't be renamed. */

@@ -12,16 +12,16 @@ import kotlin.math.abs
 import kotlin.random.Random
 
 /**
- * Plays a slice, from [origin] to [end], then again from [start] if [loop].
+ * Plays a slice, from [origin] to [end], then again from [start] if [loop]. [move] changes the slice.
  *
  * The recording is already unpacked, so there is nothing to compute: what is played
  * is exactly what would be saved. Create, use and [stop] it from the main thread.
  */
 class Player(
     private val recording: Recording,
-    private val start: Int,
-    private val end: Int,
-    private val origin: Int,
+    start: Int,
+    end: Int,
+    origin: Int,
     @Volatile var loop: Boolean, // may change while it plays
 ) {
     /** The sound is over, or broke: then [failed] is true. */
@@ -31,13 +31,19 @@ class Player(
         private set
 
     @Volatile private var stopping = false
-    @Volatile private var total = Long.MAX_VALUE // how many frames there are to hear, once we know
+    @Volatile private var slice = Slice(start, end)
+    private val route = Route(origin, slice)
     private val track = newTrack(recording.rate)
     private val feeder: Thread
 
     init {
         track.play() // it starts when its buffer is full
         feeder = thread(name = "play") { feed() }
+    }
+
+    /** The markers moved. It is heard once the 1/4 s that the track already holds was played. */
+    fun move(start: Int, end: Int) {
+        slice = Slice(start, end)
     }
 
     /** Cut the sound at once. */
@@ -77,34 +83,24 @@ class Player(
     }
 
     /** The frame that is heard at the time [now], that of the picture being drawn. */
-    fun position(now: Long): Int {
-        val heard = heard(now)
-        val firstRound = end - origin
-        if (heard < firstRound) return origin + heard.toInt()
-        return if (heard < total) start + ((heard - firstRound) % (end - start)).toInt() else end
-    }
+    fun position(now: Long): Int = route.at(heard(now))
 
     private fun feed() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
         val bytes = ByteArray(CHUNK * FRAME_BYTES)
         try {
-            var next = origin
             var given = 0L
             while (!stopping) {
                 // Fill the chunk, going round as often as needed: a loop may be tiny.
                 var held = 0
                 while (held < CHUNK) {
-                    if (next == end) {
-                        if (!loop) break
-                        next = start
-                    }
-                    val count = minOf(CHUNK - held, end - next)
+                    val count = route.take(slice, loop, CHUNK - held)
+                    if (count == 0) break
                     val size = count * FRAME_BYTES
-                    if (recording.readBytes(next, bytes, held * FRAME_BYTES, size) < size) {
+                    if (recording.readBytes(route.first, bytes, held * FRAME_BYTES, size) < size) {
                         throw IOException("the sound is gone")
                     }
                     held += count
-                    next += count
                 }
                 give(bytes, held)
                 given += held
@@ -130,7 +126,6 @@ class Player(
 
     /** Silence pushes out what is still in the buffer. Then wait until it was heard. */
     private fun finish(given: Long) {
-        total = given
         val padding = track.bufferSizeInFrames
         val silence = ByteArray(CHUNK * FRAME_BYTES)
         for (i in 0..padding / CHUNK) give(silence, CHUNK)
@@ -152,6 +147,62 @@ class Player(
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
+    }
+}
+
+/** What is between the markers. [end] is the first frame that isn't in it. */
+class Slice(val start: Int, val end: Int)
+
+/**
+ * Which frames of the recording are played, and in which order. The slice may change on the way.
+ *
+ * The [Player] asks what to give to Android with [take]. That is heard later, so [at]
+ * remembers each change of the slice until its turn has come.
+ */
+class Route(origin: Int, slice: Slice) {
+    /** From the frame number [from] that is heard: starts at [origin], then goes round and round in [slice]. */
+    private class Stretch(val from: Long, val origin: Int, val slice: Slice) {
+        fun at(heard: Long): Int {
+            val done = maxOf(0L, heard - from)
+            val firstRound = slice.end - origin
+            if (done < firstRound) return origin + done.toInt()
+            return slice.start + ((done - firstRound) % (slice.end - slice.start)).toInt()
+        }
+    }
+
+    private val stretches = ArrayDeque(listOf(Stretch(0, origin, slice)))
+    private var next = origin
+    private var given = 0L
+    private var total = Long.MAX_VALUE // how many frames there are to hear, once we know
+
+    /** Where the frames of the last [take] begin. */
+    var first = origin
+        private set
+
+    /** How many frames to play now from [first] on, at most [most]. 0 when it is over. */
+    @Synchronized
+    fun take(slice: Slice, loop: Boolean, most: Int): Int {
+        val over = next >= slice.end
+        if (over && !loop) {
+            total = given
+            return 0
+        }
+        // Past the new end, or before the new start: go to the start.
+        if (over || next < slice.start) next = slice.start
+        val now = stretches.last().slice
+        if (slice.start != now.start || slice.end != now.end) stretches += Stretch(given, next, slice)
+        first = next
+        val count = minOf(most, slice.end - next)
+        next += count
+        given += count
+        return count
+    }
+
+    /** The place in the recording when [heard] frames came out of the speaker. */
+    @Synchronized
+    fun at(heard: Long): Int {
+        while (stretches.size > 1 && stretches[1].from <= heard) stretches.removeFirst()
+        return if (heard < total) stretches.first().at(heard) else stretches.first().slice.end
     }
 }
 

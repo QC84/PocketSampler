@@ -3,7 +3,9 @@ package io.github.qc84.pocketsampler
 import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
+import java.nio.BufferUnderflowException
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /** The file isn't sound we can read. */
 class NotFlac(message: String) : IOException(message)
@@ -271,4 +273,31 @@ class Unflac(private val input: InputStream) {
         const val MID_SIDE = 10
         val BITS = intArrayOf(0, 8, 12, 0, 16, 20, 24, 32) // what each code means
     }
+}
+
+private const val COMMENTS = 4 // the kind of block that holds the tags
+
+/** The tags written in a FLAC file: "GENRE" -> "drums; lo-fi". Only reads the start of the file. */
+fun flacTags(input: InputStream): Map<String, String> {
+    fun exactly(count: Int) = input.readNBytes(count).also { if (it.size < count) throw EOFException() }
+    if (!exactly(4).contentEquals("fLaC".toByteArray())) throw NotFlac("doesn't start like FLAC")
+    do {
+        val header = ByteBuffer.wrap(exactly(4)).getInt()
+        val size = header and 0xFFFFFF
+        val block = ByteBuffer.wrap(exactly(size)).order(ByteOrder.LITTLE_ENDIAN)
+        if ((header ushr 24) and 0x7F != COMMENTS) continue
+        fun text(): String {
+            val length = block.getInt()
+            if (length !in 0..block.remaining()) throw NotFlac("impossible tags")
+            return ByteArray(length).also(block::get).decodeToString()
+        }
+        return try {
+            text() // the program that wrote the file
+            List(block.getInt().coerceIn(0, size / 4)) { text() }
+                .associate { it.substringBefore('=').uppercase() to it.substringAfter('=', "") }
+        } catch (e: BufferUnderflowException) {
+            throw NotFlac("impossible tags")
+        }
+    } while (header >= 0) // the highest bit marks the last one
+    return emptyMap()
 }

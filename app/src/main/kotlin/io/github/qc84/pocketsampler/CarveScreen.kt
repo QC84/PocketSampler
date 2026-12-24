@@ -111,7 +111,9 @@ private const val SHIFT_MOVE = 5.0 // how many times faster the arrows go with S
 private const val SHIFT_ZOOM = 3.0 // the same for the zoom: a tap then zooms 8 times instead of 2
 private const val HOLD_MS = 250L // pressed for longer than this, a button is held
 private const val FINGER_TAP_MS = 500L // a finger that stays longer on the waves isn't a tap
-private val LOCK_SLIDE = 32.dp // how far up or down a finger slides a marker to lock it
+private val TAPS_APART = 48.dp // how far from the first tap the second one of a double tap can be
+private val ZOOM_SLIDE = 100.dp // after a double tap, a finger that slides this far zooms 2 times
+private val LOCK_SLIDE = 32.dp // how far a finger slides on the Start or End button to lock that marker
 private val REACH = 28.dp // how near a finger must be to take a marker
 
 private val Lane = Color(0xFF191D22)
@@ -341,7 +343,7 @@ private fun MarkersAndLoop(carving: Carving, rate: Int) = Row(horizontalArrangem
     val colors = MaterialTheme.colorScheme
     Toggle(
         stringResource(R.string.marker_start, preciseClock(marks.start, rate)), marks.selected == Marker.START,
-        colors.secondaryContainer, colors.onSecondaryContainer, Modifier.weight(1.5f), Marker.START in marks.locked,
+        colors.secondaryContainer, colors.onSecondaryContainer, Modifier.weight(1.5f).onSlide { carving.turnLock(Marker.START) }, Marker.START in marks.locked,
     ) { carving.goTo(Marker.START) }
     // Another colour: orange means "this marker is selected".
     Toggle(stringResource(R.string.loop), carving.loop, LoopOn, Color.White, Modifier.weight(1f)) {
@@ -349,8 +351,36 @@ private fun MarkersAndLoop(carving: Carving, rate: Int) = Row(horizontalArrangem
     }
     Toggle(
         stringResource(R.string.marker_end, preciseClock(marks.end, rate)), marks.selected == Marker.END,
-        colors.secondaryContainer, colors.onSecondaryContainer, Modifier.weight(1.5f), Marker.END in marks.locked,
+        colors.secondaryContainer, colors.onSecondaryContainer, Modifier.weight(1.5f).onSlide { carving.turnLock(Marker.END) }, Marker.END in marks.locked,
     ) { carving.goTo(Marker.END) }
+}
+
+private fun Carving.turnLock(marker: Marker) = mark(marks.select(marker).turnLock(marker))
+
+/** A finger that slides far enough on a button, in any direction: the phone vibrates, and it isn't a tap any more. */
+@Composable
+private fun Modifier.onSlide(action: () -> Unit): Modifier {
+    val buzz = LocalHapticFeedback.current
+    val slide by rememberUpdatedState(action)
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false) // the button uses it too
+            var moved = false
+            var done = false
+            while (true) {
+                val finger = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                val way = (finger.position - down.position).getDistance()
+                if (way >= viewConfiguration.touchSlop) moved = true
+                if (moved) finger.consume() // or the button would be pressed, or the page would scroll
+                if (!finger.pressed) break
+                if (!done && way > LOCK_SLIDE.toPx()) {
+                    done = true
+                    slide()
+                    buzz.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+            }
+        }
+    }
 }
 
 /** Material's own chips are too wide: the times, or six lengths, need the room. */
@@ -615,18 +645,17 @@ private fun DrawScope.line(color: Color, x: Float) =
     drawLine(color, Offset(x, 0f), Offset(x, size.height), 1.5.dp.toPx())
 
 /** What the fingers on the waves are doing, once they have moved enough to know. */
-private enum class Touch { DRAG, LOCK, SCROLL }
+private enum class Touch { DRAG, SCROLL, ZOOM }
 
 /**
- * The visible part. One finger moves a marker or scrolls, two fingers zoom. A marker that slides up
- * or down is locked, or unlocked. A tap zooms in, or puts the play cursor with Shift; a tap with
- * two fingers zooms out.
+ * The visible part. One finger moves a marker or scrolls, two fingers zoom. Like in Google Maps, a
+ * double tap zooms in, and zooms both ways if its second tap slides down or up; a tap with two
+ * fingers zooms out. With Shift, a tap puts the play cursor.
  */
 @Composable
 private fun Waves(carving: Carving, recording: Recording, cursor: () -> Int, modifier: Modifier) {
     val columns = remember(recording) { Columns(recording) }
     val padlock = painterResource(R.drawable.ic_lock)
-    val buzz = LocalHapticFeedback.current
     Box(modifier) {
         Canvas(Modifier.fillMaxSize().still()) {
             val view = carving.view
@@ -639,7 +668,8 @@ private fun Waves(carving: Carving, recording: Recording, cursor: () -> Int, mod
         Canvas(
             Modifier.fillMaxSize().graphicsLayer().systemGestureExclusion().pointerInput(recording) {
                 val reach = REACH.toPx()
-                val lockSlide = LOCK_SLIDE.toPx()
+                var tapped: Long? = null // when the last tap ended, and where
+                var tappedAt = Offset.Zero
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     down.consume()
@@ -649,7 +679,9 @@ private fun Waves(carving: Carving, recording: Recording, cursor: () -> Int, mod
                     val begun = mutableMapOf(down.id to down.position) // where each finger was put
                     var doing: Touch? = null // a finger always trembles a little: that is still a tap
                     var drag: Drag? = null
-                    var turned = false
+                    val second = tapped?.let { down.uptimeMillis - it < viewConfiguration.doubleTapTimeoutMillis } == true &&
+                        (down.position - tappedAt).getDistance() < TAPS_APART.toPx()
+                    tapped = null
                     var last = down.uptimeMillis
                     while (true) {
                         val event = awaitPointerEvent()
@@ -662,8 +694,9 @@ private fun Waves(carving: Carving, recording: Recording, cursor: () -> Int, mod
                             val way = fingers.map { it.position - begun.getValue(it.id) }
                                 .firstOrNull { it.getDistance() >= viewConfiguration.touchSlop } ?: continue
                             doing = when {
-                                begun.size > 1 || marker == null -> Touch.SCROLL
-                                abs(way.y) > abs(way.x) -> Touch.LOCK
+                                begun.size > 1 -> Touch.SCROLL
+                                second && abs(way.y) > abs(way.x) -> Touch.ZOOM
+                                marker == null -> Touch.SCROLL
                                 marker in carving.marks.locked -> Touch.SCROLL
                                 else -> Touch.DRAG
                             }
@@ -672,20 +705,14 @@ private fun Waves(carving: Carving, recording: Recording, cursor: () -> Int, mod
                                 drag = Drag(carving.marks, carving.view)
                             }
                         }
-                        if (doing == Touch.LOCK) {
-                            val slid = event.changes.firstOrNull { it.id == down.id } ?: continue
-                            if (!turned && marker != null && abs(slid.position.y - down.position.y) > lockSlide) {
-                                turned = true
-                                carving.mark(carving.marks.select(marker).turnLock(marker))
-                                buzz.performHapticFeedback(HapticFeedbackType.LongPress)
-                            }
-                            continue
-                        }
                         if (fingers.size > 1) doing = Touch.SCROLL // a second finger came: the marker is left there
                         if (doing == Touch.DRAG && drag != null) {
                             drag.move((event.calculatePan().x / size.width).toDouble())
                             carving.mark(drag.marks)
                             carving.view = drag.view
+                        } else if (doing == Touch.ZOOM) {
+                            val factor = Math.pow(2.0, (event.calculatePan().y / ZOOM_SLIDE.toPx()).toDouble())
+                            carving.view = carving.view.zoom(factor, touched)
                         } else {
                             val centre = event.calculateCentroid(useCurrent = false)
                             if (centre == Offset.Unspecified) continue
@@ -700,8 +727,12 @@ private fun Waves(carving: Carving, recording: Recording, cursor: () -> Int, mod
                         begun.size > 2 -> Unit
                         begun.size == 2 -> carving.view = carving.view.zoom(1 / TAP_ZOOM, middle)
                         carving.shift -> carving.putCursor(touched.toInt())
-                        marker != null -> carving.mark(carving.marks.select(marker))
-                        else -> carving.view = carving.view.zoom(TAP_ZOOM, touched)
+                        second -> carving.view = carving.view.zoom(TAP_ZOOM, touched)
+                        else -> {
+                            if (marker != null) carving.mark(carving.marks.select(marker))
+                            tapped = last
+                            tappedAt = down.position
+                        }
                     }
                 }
             },

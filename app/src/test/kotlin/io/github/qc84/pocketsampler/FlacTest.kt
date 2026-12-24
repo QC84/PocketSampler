@@ -3,6 +3,7 @@ package io.github.qc84.pocketsampler
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.time.LocalDateTime
 import kotlin.math.PI
 import kotlin.math.sin
@@ -58,6 +59,25 @@ class FlacTest {
     fun `music comes back identical, and smaller`() {
         val sound = snapshot(RATE) { frame, channel -> tone(frame, 220.0 + channel) + tone(frame, 1330.0) / 3 }
         assertTrue(check("tones", sound).size < sound.size * FRAME_BYTES * 0.7)
+    }
+
+    @Test
+    fun `the tags of a sample are read back from its file`() {
+        val sound = snapshot(1000) { _, _ -> 0f }
+        val tags = listOf("drums", "lo-fi", "été")
+        val file = flac(sound, mapOf("TITLE" to "a = b", "GENRE" to joinTags(tags)))
+        val read = flacTags(ByteArrayInputStream(file))
+        assertEquals("a = b", read["TITLE"])
+        assertEquals(tags, splitTags(read["GENRE"]))
+        assertEquals(emptyList<String>(), splitTags(flacTags(ByteArrayInputStream(flac(sound)))["GENRE"]))
+        // Damaged anywhere: an error that we expect, never another one.
+        for (at in file.indices) for (value in listOf(0, 0x7F, 0xFF)) {
+            val broken = file.copyOf().also { it[at] = value.toByte() }
+            try {
+                flacTags(ByteArrayInputStream(broken))
+            } catch (_: IOException) {
+            }
+        }
     }
 
     @Test

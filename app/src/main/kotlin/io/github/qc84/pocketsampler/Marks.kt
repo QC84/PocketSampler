@@ -7,16 +7,25 @@ enum class Marker { START, END }
 /**
  * The Start and End markers. All positions are in frames. End is the first frame
  * that is *not* in the slice, so its length is simply end - start.
+ * A [locked] marker doesn't move until it is unlocked.
  */
-data class Marks(val length: Int, val start: Int = 0, val end: Int = length, val selected: Marker = Marker.START) {
+data class Marks(
+    val length: Int, val start: Int = 0, val end: Int = length, val selected: Marker = Marker.START,
+    val locked: Set<Marker> = emptySet(),
+) {
     /** Where the selected marker is. */
     val position: Int get() = if (selected == Marker.START) start else end
 
     fun select(marker: Marker) = copy(selected = marker)
 
+    /** Lock it, or unlock it. */
+    fun turnLock(marker: Marker) = copy(locked = if (marker in locked) locked - marker else locked + marker)
+
     /** Move the selected marker. Start always stays before End. */
     fun moveTo(position: Int): Marks =
-        if (selected == Marker.START) {
+        if (selected in locked) {
+            this
+        } else if (selected == Marker.START) {
             copy(start = position.coerceIn(0, end - 1))
         } else {
             copy(end = position.coerceIn(start + 1, length))

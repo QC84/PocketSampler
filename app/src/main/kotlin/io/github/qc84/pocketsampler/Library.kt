@@ -19,7 +19,7 @@ const val TAG = "PocketSampler" // in logcat
 
 /** Where the files go: what was caught, and what was cut from it. Other apps, and a computer over USB, see them there. */
 val RAW = "${Environment.DIRECTORY_MUSIC}/PocketSampler/Raw"
-val SAMPLES = "${Environment.DIRECTORY_MUSIC}/PocketSampler/Samples"
+val SLICED = "${Environment.DIRECTORY_MUSIC}/PocketSampler/Sliced"
 
 private const val MAX_NAME_BYTES = 200 // Android allows 255; this leaves room for "-2.flac"
 
@@ -114,14 +114,24 @@ fun renameFile(resolver: ContentResolver, file: Uri, wanted: String, folder: Str
     throw IOException("Android refused every name", refusal)
 }
 
-/** A file that can be opened for cutting. */
-data class Capture(val file: Uri, val name: String, val seconds: Int, val saved: Long)
+/** A file that can be opened for cutting. [tags] are only read for the samples. */
+data class Capture(
+    val file: Uri, val name: String, val seconds: Int, val saved: Long, val tags: List<String> = emptyList(),
+)
+
+/** The tags that are really in the file. */
+fun tagsOf(resolver: ContentResolver, file: Uri): List<String> = try {
+    resolver.openInputStream(file)?.buffered()?.use { splitTags(flacTags(it)["GENRE"]) }.orEmpty()
+} catch (e: Exception) { // damaged, or deleted meanwhile: it is still in the list
+    Log.w(TAG, "Can't read the tags of $file", e)
+    emptyList()
+}
 
 /**
- * What was caught, the newest first. Android only shows us the files that this
+ * What is in [folder], [RAW] or [SLICED], the newest first. Android only shows us the files that this
  * installation of the app made: the others must be opened with Android's file picker.
  */
-fun captures(resolver: ContentResolver): List<Capture> {
+fun captures(resolver: ContentResolver, folder: String): List<Capture> {
     val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     val columns = arrayOf(
         MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME,
@@ -129,15 +139,17 @@ fun captures(resolver: ContentResolver): List<Capture> {
     )
     val found = mutableListOf<Capture>()
     resolver.query(
-        collection, columns, "${MediaStore.MediaColumns.RELATIVE_PATH} = ?", arrayOf("$RAW/"),
+        collection, columns, "${MediaStore.MediaColumns.RELATIVE_PATH} = ?", arrayOf("$folder/"),
         "${MediaStore.MediaColumns.DATE_ADDED} DESC",
     )?.use {
         while (it.moveToNext()) {
+            val file = ContentUris.withAppendedId(collection, it.getLong(0))
             found += Capture(
-                ContentUris.withAppendedId(collection, it.getLong(0)),
+                file,
                 it.getString(1).removeSuffix(".flac"),
                 (it.getLong(2) / 1000).toInt(),
                 it.getLong(3) * 1000,
+                if (folder == SLICED) tagsOf(resolver, file) else emptyList(),
             )
         }
     }

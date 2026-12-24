@@ -81,4 +81,15 @@
     <string name="remove_tag">Remove the tag %1$s</string>
     <string name="no_space_for_sample">Not saved: the phone is full. Free some space, then save again. Your markers are still here.</string>
     <string name="sample_failed">Not saved: the file couldn\'t be written. Try again. Your markers are still here.</string>
+    <string name="raw" translatable="false">Raw</string>
+    <string name="sliced" translatable="false">Sliced</string>
+    <string name="internal">Internal storage/%1$s</string>
+    <string name="no_samples">No samples yet.</string>
+    <string name="ticked">Done with %1$s</string>
+    <string name="written">Tags in the file:</string>
+    <string name="reset">Reset the markers</string>
+    <string name="ask_reset">Reset the markers?</string>
+    <string name="ask_reset_help">Start and End go back to the two ends of the recording, and are unlocked.</string>
+    <string name="reset_short">Reset</string>
+    <string name="locked">Locked</string>
 </resources>

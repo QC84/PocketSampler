@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import java.io.EOFException
 import java.io.IOException
@@ -43,6 +44,10 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
         private set
     var captures by mutableStateOf<List<Capture>?>(null) // null: not looked for yet
         private set
+
+    /** Which list is shown: [RAW] or [SLICED]. */
+    var folder by mutableStateOf(RAW)
+        private set
     var progress by mutableFloatStateOf(0f)
         private set
     var marks by mutableStateOf(Marks(1))
@@ -65,6 +70,11 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
     private var shown = false // the app is on the screen
 
     private val known = KnownTags(app)
+    private val ticks = app.getSharedPreferences("ticks", Context.MODE_PRIVATE)
+
+    /** The recordings that were ticked, by their number in Android's list: it stays when they are renamed. */
+    var ticked by mutableStateOf(ticks.all.keys.toSet())
+        private set
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val audio = app.getSystemService(AudioManager::class.java)
@@ -100,15 +110,32 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
     /** Files may come and go while we are in the background. */
     fun refresh() {
         if (stage != Stage.Choosing) return
+        val wanted = folder
         thread(name = "captures") {
             val found = try {
-                captures(app.contentResolver)
+                captures(app.contentResolver, wanted)
             } catch (e: RuntimeException) {
                 Log.e(TAG, "Can't list the captures", e)
                 emptyList()
             }
-            main.post { captures = found }
+            main.post { if (folder == wanted) captures = found }
         }
+    }
+
+    fun show(wanted: String) {
+        if (folder == wanted) return
+        folder = wanted
+        captures = null
+        refresh()
+    }
+
+    fun ticked(capture: Capture) = capture.file.lastPathSegment in ticked
+
+    /** "I took what I wanted from this one." */
+    fun tick(capture: Capture, on: Boolean) {
+        val key = capture.file.lastPathSegment ?: return
+        ticks.edit { if (on) putBoolean(key, true) else remove(key) }
+        ticked = if (on) ticked + key else ticked - key
     }
 
     fun back() {
@@ -177,9 +204,16 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
 
     // ---- the markers -------------------------------------------------------
 
-    /** They can't move while playing, like in scarve. */
+    /** While playing too: the change is heard almost at once. */
     fun mark(new: Marks) {
-        if (player == null) marks = new
+        marks = new
+        player?.move(new.start, new.end)
+    }
+
+    /** Both markers go back to the ends, unlocked, and everything is shown. */
+    fun reset() {
+        mark(Marks(marks.length))
+        view = View(marks.length)
     }
 
     fun goTo(marker: Marker) {
@@ -273,11 +307,14 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
             "TITLE" to typed.trim().ifEmpty { name },
             "COMMENT" to "From ${recording.name}.flac, $from to $to", // like scarve
         )
-        if (chosen.isNotEmpty()) tags["GENRE"] = chosen.joinToString("; ") // like scarve too
+        if (chosen.isNotEmpty()) tags["GENRE"] = joinTags(chosen)
         save = Save.Saving
         worker.execute {
-            val result = save(app.contentResolver, slice, recording.rate, SAMPLES, name, tags)
-            if (result is Save.Done) known.add(chosen)
+            var result = save(app.contentResolver, slice, recording.rate, SLICED, name, tags)
+            if (result is Save.Done) {
+                known.add(chosen)
+                result = result.copy(tags = tagsOf(app.contentResolver, result.file))
+            }
             // Another recording may be open by now.
             main.post { if ((stage as? Stage.Cutting)?.recording === recording) save = result }
         }

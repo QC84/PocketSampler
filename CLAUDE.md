@@ -23,8 +23,8 @@ tried it, not before.
   fixes, minor for new features, major when he says so. `release.yml` publishes it as a
   GitHub release when it reaches main, or when Quentin runs it by hand on a branch. The
   APK is always called `PocketSampler.apk`: the README's download link needs it.
-- Tests cover the ring, the levels, the FLAC files, the markers, the zoom, the tags and
-  how smoothly the play cursor moves. Capture, playback, fingers, permissions and the notification need checking on a phone.
+- Tests cover the ring, the levels, the FLAC files, the markers, the zoom, the tags,
+  how smoothly the play cursor moves, and what is played when the markers move. Capture, playback, fingers, permissions and the notification need checking on a phone.
 - To check the FLAC files we write with another program: `FLAC_DIR=/some/folder ./gradlew testDebugUnitTest`.
   To check that we read those of another program: the same with `UNFLAC_DIR`.
 
@@ -37,7 +37,8 @@ judges how loud it is, `Library.kt` saves, `Flac.kt` writes the format,
 
 For cutting, `Carving.kt` holds the state and does the work, and `CarveScreen.kt` draws
 and follows the fingers. `Unflac.kt` reads the format, `Recording.kt` unpacks the file and
-measures the waves, `Marks.kt` holds the markers and the zoom, `Player.kt` plays,
+measures the waves, `Marks.kt` holds the markers and the zoom, `Player.kt` plays
+(its `Route` follows the markers when they move),
 `Tags.kt` reads the typed tags and suggests those used before. How the
 buttons feel is set by the constants at the top of `CarveScreen.kt`.
 

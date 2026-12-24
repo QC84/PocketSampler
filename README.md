@@ -51,7 +51,11 @@ after the loudest level a file can hold.
 
 ### Cutting samples
 
-Press **Cut samples**, at the top, then a capture. **Open a file** opens any other FLAC file,
+Press **Cut samples**, at the top, then a capture. **Raw** lists what you caught, and **Sliced**
+the samples you cut, with their tags. Tick a raw recording when you have taken what you wanted
+from it: it is only a reminder, forgotten if you uninstall the app.
+
+**Open a file** opens any other FLAC file,
 mono or stereo. You need it for captures made before the app was last reinstalled:
 Android no longer shows them to PocketSampler, but they are still on the phone.
 
@@ -61,25 +65,31 @@ The strip at the top is the whole recording, with a frame around the part shown 
 |---|---|
 | Drag the **Start** or **End** line | Move that marker. The orange one is selected. It stays in the first third of the screen (End: the last third) and the sound slides under it, so you see what matters |
 | Drag anywhere else, or on the strip | Scroll |
+| Double-tap | Zoom in there. Keep the second tap down and slide it to zoom in (down) or out (up) |
+| Tap with two fingers | Zoom out |
 | Pinch | Zoom |
-| Tap between the markers | Put the play cursor there, the white line with a triangle |
+| **Shift**, then tap between the markers | Put the play cursor there, the white line with a triangle |
 | Tap or hold **◀ ▶** | Move the selected marker a little. The further you zoom in, the finer it is |
 | Tap or hold **− +** | Zoom around the selected marker, down to single values of the sound |
 | Tap **Start** or **End** under the waves | Select that marker, and go to it |
+| Slide a finger on **Start** or **End** under the waves | Lock that marker, so that it can't move, or unlock it. A padlock shows it |
 | **Play** | Listen to the sample, from Start |
-| **Shift** | Hold it, or tap it to keep it on: **Play** starts from the cursor, and **◀ ▶ − +** go 10 times slower |
+| **Shift** | Hold it, or tap it to keep it on: **Play** starts from the cursor, and **◀ ▶ − +** go faster |
 | **Loop** | Play it again and again. Works while it plays too |
+| **↺**, at the top | Put both markers back at the ends, unlocked. It asks first |
 | **Save this sample** | Choose a name, add tags if you like, and save |
 
 - **Tags** are single words, always in lowercase: a space ends one, so write `lo-fi`. Tap a tag to
   remove it, or one of those used before to add it. They are written inside the sample as its
-  genre, like in scarve.
-- While it plays, the markers can't move, and the screen stays on. The sound stops when you
+  genre, like in scarve. Once it is saved, the tags shown are those read back from the file.
+- The markers can move while it plays: you hear it about a quarter of a second later, a little
+  more with Bluetooth. The screen stays on. The sound stops when you
   leave the app, when the phone rings, or when the headphones are unplugged.
 - Other apps make a pause while you listen, except while catching: that would leave a
   hole in the buffer. What you play in PocketSampler is never caught.
-- The samples are in `Music/PocketSampler/Samples`, as 24-bit FLAC files with exactly
+- The samples are in `Music/PocketSampler/Sliced`, as 24-bit FLAC files with exactly
   the sound you heard: no fade, and the markers never snap. The capture isn't changed.
+  Those cut before version 0.5.0 are still in `Music/PocketSampler/Samples`: use **Open a file**.
 - Closing a recording forgets its markers.
 - An open recording is unpacked in temporary storage, not in memory. That takes about
   17 MB per minute, given back when you close it. It can last 3 hours at most.
@@ -127,7 +137,7 @@ Save       ──► Ring.snapshot() ──► Flac ──► Music/PocketSample
 
 a capture  ──► Unflac ──► Recording (a temporary file, and a summary to draw)
 Play       ──► the slice ──► Player
-Save       ──► the slice ──► Flac ──► Music/PocketSampler/Samples
+Save       ──► the slice ──► Flac ──► Music/PocketSampler/Sliced
 ```
 
 The code in `app/src/main/kotlin/` is commented for learning. Start with

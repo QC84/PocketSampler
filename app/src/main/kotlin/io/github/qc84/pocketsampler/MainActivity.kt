@@ -89,6 +89,10 @@ class MainActivity : ComponentActivity() {
                     )
                     Stage.Choosing -> ChooseScreen(
                         captures = carving.captures,
+                        folder = carving.folder,
+                        ticked = carving::ticked,
+                        onFolder = carving::show,
+                        onTick = carving::tick,
                         onOpen = { carving.open(it.file, it.name) },
                         onPick = { pickFile.launch(FLAC_TYPES) },
                         onBack = carving::back,

@@ -76,4 +76,13 @@
     <string name="remove_tag">Retirer le tag %1$s</string>
     <string name="no_space_for_sample">Pas enregistré : le téléphone est plein. Libère de la place, puis réessaie. Tes marqueurs sont toujours là.</string>
     <string name="sample_failed">Pas enregistré : le fichier n\'a pas pu être écrit. Réessaie. Tes marqueurs sont toujours là.</string>
+    <string name="internal">Stockage interne/%1$s</string>
+    <string name="no_samples">Aucun sample pour l\'instant.</string>
+    <string name="ticked">%1$s : terminé</string>
+    <string name="written">Tags dans le fichier :</string>
+    <string name="reset">Réinitialiser les marqueurs</string>
+    <string name="ask_reset">Réinitialiser les marqueurs ?</string>
+    <string name="ask_reset_help">Début et Fin retournent aux deux bouts de l\'enregistrement, et sont déverrouillés.</string>
+    <string name="reset_short">Réinitialiser</string>
+    <string name="locked">Verrouillé</string>
 </resources>

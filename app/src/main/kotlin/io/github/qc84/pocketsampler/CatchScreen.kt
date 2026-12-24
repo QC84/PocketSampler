@@ -22,7 +22,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -49,8 +48,13 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
 val Orange = Color(0xFFFF9F43) // the selected marker's colour in scarve
@@ -75,10 +79,10 @@ fun AppTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = Colo
 @Composable
 fun CatchScreen(
     state: CatchState,
-    minutes: Int,
-    choices: List<Int>,
+    meters: StateFlow<Meters>,
+    seconds: Int,
     refused: Boolean,
-    onMinutes: (Int) -> Unit,
+    onSeconds: (Int) -> Unit,
     onStart: () -> Unit,
     onSave: () -> Unit,
     onAskStop: () -> Unit,
@@ -110,12 +114,12 @@ fun CatchScreen(
         }
         Status(state)
         if (state.phase == Phase.CATCHING || state.phase == Phase.STOPPED) {
-            Running(state, onSave, onAskStop)
+            Running(state, meters, onSave, onAskStop)
         } else if (state.phase != Phase.STOPPING) {
-            Ready(minutes, choices, refused, onMinutes, onStart, onSettings)
+            Ready(seconds, refused, onSeconds, onStart, onSettings)
         }
         saveText(LocalContext.current, state.save)?.let {
-            val failed = state.save is Save.Failed || (state.save as? Save.Done)?.renameFailed == true
+            val failed = state.save is Save.Failed || (state.save as? Save.Done)?.trouble != null
             Text(it, color = if (failed) Red else Green)
         }
         (state.save as? Save.Done)?.let { Rename(it, onRename) }
@@ -150,28 +154,26 @@ private fun Status(state: CatchState) {
 
 @Composable
 private fun Ready(
-    minutes: Int,
-    choices: List<Int>,
+    seconds: Int,
     refused: Boolean,
-    onMinutes: (Int) -> Unit,
+    onSeconds: (Int) -> Unit,
     onStart: () -> Unit,
     onSettings: () -> Unit,
 ) {
     Text(stringResource(R.string.how_much), style = MaterialTheme.typography.titleMedium)
+    val colors = MaterialTheme.colorScheme
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (choice in choices) {
-            FilterChip(
-                selected = choice == minutes,
-                onClick = { onMinutes(choice) },
-                label = { Text(stringResource(R.string.minutes, choice)) },
-            )
+        for (length in LENGTHS) {
+            Toggle(
+                stringResource(R.string.seconds, length), length == seconds,
+                colors.secondaryContainer, colors.onSecondaryContainer, Modifier.weight(1f),
+            ) { onSeconds(length) }
         }
     }
-    val chosen = minutes in choices
+    val chosen = seconds in LENGTHS
     Text(
         if (chosen) {
-            val share = percent(bufferBytes(minutes), phoneMemory(LocalContext.current))
-            stringResource(R.string.memory, bufferMegabytes(minutes), share)
+            stringResource(R.string.memory, bufferMegabytes(seconds))
         } else {
             stringResource(R.string.choose)
         },
@@ -193,8 +195,10 @@ private fun Ready(
 }
 
 @Composable
-private fun Running(state: CatchState, onSave: () -> Unit, onAskStop: () -> Unit) {
-    Meters(state)
+private fun Running(
+    state: CatchState, meters: StateFlow<Meters>, onSave: () -> Unit, onAskStop: () -> Unit,
+) {
+    MetersNow(meters)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LinearProgressIndicator(
             progress = { state.heldSeconds.toFloat() / maxOf(1, state.totalSeconds) },
@@ -221,10 +225,14 @@ private fun Running(state: CatchState, onSave: () -> Unit, onAskStop: () -> Unit
 @Composable
 private fun MemoryUsed() {
     val context = LocalContext.current
-    val used by produceState(0L) {
-        while (true) {
-            value = withContext(Dispatchers.Default) { Debug.getPss() * 1024 } // takes a moment
-            delay(2000)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val used by produceState(0L, lifecycle) {
+        // Not in the background: catching may last for hours.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = withContext(Dispatchers.Default) { Debug.getPss() * 1024 } // takes a moment
+                delay(2000)
+            }
         }
     }
     if (used > 0) {
@@ -248,7 +256,7 @@ private fun Rename(saved: Save.Done, onRename: (Uri, String) -> Unit) {
     var name by rememberSaveable(saved.file, saved.name) { mutableStateOf(saved.name) }
     // Once the file has its name, only a button is left.
     var open by rememberSaveable(saved.file, saved.renames) {
-        mutableStateOf(saved.renames == 0 || saved.renameFailed)
+        mutableStateOf(saved.renames == 0 || saved.trouble != null)
     }
     if (!open) {
         OutlinedButton({ open = true }) { Text(stringResource(R.string.rename)) }
@@ -280,7 +288,8 @@ private fun Rename(saved: Save.Done, onRename: (Uri, String) -> Unit) {
 
 /** Like `scatch monitor`: two bars, their peak markers, and a scale in dB under them. */
 @Composable
-private fun Meters(state: CatchState) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun MetersNow(meters: StateFlow<Meters>) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val state by meters.collectAsStateWithLifecycle()
     Meter(stringResource(R.string.left), state.left, state.leftMarker)
     Meter(stringResource(R.string.right), state.right, state.rightMarker)
     Row {

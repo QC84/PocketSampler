@@ -50,6 +50,7 @@ class CatchService : Service() {
     private var ring: Ring? = null
 
     @Volatile private var catching = false
+    @Volatile private var over = false // the service has ended
     private var worker: Thread? = null
 
     // One at a time: a second save waits for the first. Its sound is frozen at once.
@@ -90,7 +91,8 @@ class CatchService : Service() {
     override fun onDestroy() {
         scope.cancel()
         stopCatching()
-        worker?.join()
+        over = true
+        worker?.join(1000) // it ends within 50 ms, unless Android's sound system is stuck
         projection?.stop()
         // Android removes the notification when the service stops, but one of our last
         // updates may arrive just after that and stay there for good.
@@ -106,6 +108,7 @@ class CatchService : Service() {
         val seconds = intent.getIntExtra(EXTRA_SECONDS, 0)
         val consent = intent.getParcelableExtra(EXTRA_CONSENT, Intent::class.java)
         Catch.changes.value = CatchState(Phase.CATCHING, totalSeconds = seconds)
+        var recorder: AudioRecord? = null
         try {
             createChannel()
             // Android wants the notification first, then the permission is used.
@@ -119,7 +122,7 @@ class CatchService : Service() {
             granted.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() = stopCatching() // taken back by the user, or by Android
             }, Handler(Looper.getMainLooper()))
-            val recorder = recorder(granted)
+            recorder = recorder(granted)
             val sound = Ring(seconds * RATE, RATE)
             recorder.startRecording()
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "recording didn't start" }
@@ -129,6 +132,7 @@ class CatchService : Service() {
             worker = thread(name = "catch") { listen(recorder, sound) }
         } catch (e: Exception) {
             Log.e(TAG, "Can't start catching", e)
+            recorder?.release()
             Catch.changes.value = CatchState(Phase.FAILED)
         }
     }
@@ -165,20 +169,14 @@ class CatchService : Service() {
                     Log.e(TAG, "Android stopped the recording: error $count")
                     break
                 }
+                if (over) break // too late: another service may be catching by now
                 val frames = count / CHANNELS
                 ring.write(sound, frames)
                 levels.add(sound, frames)
-                Catch.changes.update {
-                    it.copy(
-                        heldSeconds = ring.size / RATE,
-                        left = levels.meters[0],
-                        right = levels.meters[1],
-                        leftMarker = levels.markers[0],
-                        rightMarker = levels.markers[1],
-                        clip = levels.clip,
-                        verdict = levels.verdict,
-                    )
-                }
+                Catch.changes.update { it.copy(heldSeconds = ring.size / RATE, verdict = levels.verdict) }
+                Catch.meters.value = Meters(
+                    levels.meters[0], levels.meters[1], levels.markers[0], levels.markers[1], levels.clip,
+                )
             }
         } catch (e: OutOfMemoryError) {
             Log.e(TAG, "No memory left for more sound", e)
@@ -186,12 +184,9 @@ class CatchService : Service() {
             catching = false
             recorder.release()
             // Keep the service, and the sound it holds: it can still be saved.
-            Catch.changes.update {
-                it.copy(
-                    phase = if (it.phase == Phase.STOPPING) Phase.STOPPING else Phase.STOPPED,
-                    left = FLOOR_DB, right = FLOOR_DB,
-                    leftMarker = FLOOR_DB, rightMarker = FLOOR_DB, clip = false,
-                )
+            if (!over) {
+                Catch.meters.value = Meters()
+                Catch.changes.update { if (it.phase == Phase.CATCHING) it.copy(phase = Phase.STOPPED) else it }
             }
         }
     }
@@ -209,12 +204,7 @@ class CatchService : Service() {
         val name = defaultName(LocalDateTime.now())
         Catch.changes.update { it.copy(save = Save.Saving) }
         saver.execute {
-            val result = try {
-                saveSound(contentResolver, sound, RATE, RAW, name)
-            } catch (e: Exception) {
-                Log.e(TAG, "Can't save", e)
-                Save.Failed(if (diskFull(e)) Save.Reason.NO_SPACE else Save.Reason.OTHER)
-            }
+            val result = save(contentResolver, sound, RATE, RAW, name)
             Catch.changes.update { it.copy(save = result) }
         }
     }
@@ -225,7 +215,7 @@ class CatchService : Service() {
         Catch.rename(this, intent.data ?: return, typed.toString())
     }
 
-    /** The state changes 20 times per second, but the notification only when its words do. */
+    /** The state changes every second, but the notification only when its words do. */
     private suspend fun keepNotificationUpToDate() {
         val manager = getSystemService(NotificationManager::class.java)
         Catch.state
@@ -251,7 +241,7 @@ class CatchService : Service() {
             state.phase == Phase.STOPPED -> getString(R.string.stopped_help)
             state.phase == Phase.STOPPING -> getString(R.string.stopping_help)
             state.verdict == Verdict.SILENT -> getString(R.string.silent_help)
-            else -> getString(R.string.keeps_last, state.totalSeconds / 60)
+            else -> getString(R.string.keeps_last, state.totalSeconds)
         }
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)

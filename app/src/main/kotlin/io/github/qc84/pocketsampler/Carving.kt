@@ -29,7 +29,7 @@ sealed interface Stage {
     data class CantOpen(val name: String, val why: Why) : Stage
     data class Cutting(val recording: Recording) : Stage
 
-    enum class Why { NOT_SOUND, NO_SPACE, OTHER }
+    enum class Why { NOT_SOUND, TOO_LONG, NO_SPACE, OTHER }
 }
 
 /**
@@ -61,6 +61,7 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
     var save by mutableStateOf<Save>(Save.None)
         private set
 
+    private val known = KnownTags(app)
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val audio = app.getSystemService(AudioManager::class.java)
@@ -71,6 +72,10 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
         .setOnAudioFocusChangeListener { if (it < 0) stopPlaying() }
         .build()
 
+    // While catching we don't ask for the focus, so the one above says nothing: a phone that
+    // rings, or a call, is noticed here.
+    private val calls = AudioManager.OnModeChangedListener { if (it != AudioManager.MODE_NORMAL) stopPlaying() }
+
     // The headphones were unplugged: don't go on through the speaker.
     private val unplugged = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = stopPlaying()
@@ -80,6 +85,7 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
         app.registerReceiver(
             unplugged, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), Context.RECEIVER_NOT_EXPORTED,
         )
+        audio.addOnModeChangedListener(app.mainExecutor, calls)
     }
 
     fun choose() {
@@ -134,6 +140,7 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
                     title,
                     when {
                         e is NotFlac || e is EOFException -> Stage.Why.NOT_SOUND
+                        e is TooLong -> Stage.Why.TOO_LONG
                         diskFull(e) -> Stage.Why.NO_SPACE
                         else -> Stage.Why.OTHER
                     },
@@ -220,24 +227,24 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
 
     fun suggestedName(recording: Recording) = sampleName(recording.name, marks.start / recording.rate)
 
-    fun save(typed: String) {
+    /** Used before, and how many times. */
+    fun knownTags() = known.all()
+
+    fun save(typed: String, chosen: List<String>) {
         val recording = (stage as? Stage.Cutting)?.recording ?: return
         val name = safeName(typed).ifEmpty { safeName(suggestedName(recording)) }
         val slice = recording.slice(marks.start, marks.end)
         val from = preciseClock(marks.start, recording.rate)
         val to = preciseClock(marks.end, recording.rate)
-        val tags = mapOf(
+        val tags = mutableMapOf(
             "TITLE" to typed.trim().ifEmpty { name },
             "COMMENT" to "From ${recording.name}.flac, $from to $to", // like scarve
         )
+        if (chosen.isNotEmpty()) tags["GENRE"] = chosen.joinToString("; ") // like scarve too
         save = Save.Saving
         worker.execute {
-            val result = try {
-                saveSound(app.contentResolver, slice, recording.rate, SAMPLES, name, tags)
-            } catch (e: Exception) {
-                Log.e(TAG, "Can't save the sample", e)
-                Save.Failed(if (diskFull(e)) Save.Reason.NO_SPACE else Save.Reason.OTHER)
-            }
+            val result = save(app.contentResolver, slice, recording.rate, SAMPLES, name, tags)
+            if (result is Save.Done) known.add(chosen)
             // Another recording may be open by now.
             main.post { if ((stage as? Stage.Cutting)?.recording === recording) save = result }
         }
@@ -248,6 +255,7 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
         close()
         stage = Stage.Catching // an opening is given up
         app.unregisterReceiver(unplugged)
+        audio.removeOnModeChangedListener(calls)
         worker.shutdown()
     }
 }

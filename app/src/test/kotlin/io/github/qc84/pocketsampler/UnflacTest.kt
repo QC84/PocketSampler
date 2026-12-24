@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.File
 import java.io.InputStream
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
@@ -91,6 +92,27 @@ class UnflacTest {
         // The start of a FLAC file, then nothing.
         assertThrows(EOFException::class.java) { open(ByteArrayInputStream(file, 0, 20)) }
         assertThrows(NotFlac::class.java) { open(ByteArrayInputStream(file, 0, 100)) }
+    }
+
+    /** The same file, saying another length in frames. 0: it doesn't say. */
+    private fun saying(length: Int) = file.copyOf().also { ByteBuffer.wrap(it).putInt(22, length) }
+
+    private fun fullPhone() = object : File(folder.root.path) {
+        override fun getUsableSpace() = 0L
+    }
+
+    @Test
+    fun `the free space is checked, even if the file doesn't say its length`() {
+        assertEquals(100_000, open(ByteArrayInputStream(saying(0)))!!.size)
+        for (content in listOf(file, saying(0))) {
+            assertThrows(NoSpace::class.java) { Recording.open(ByteArrayInputStream(content), "t", fullPhone()) { true } }
+        }
+        assertEquals(0, folder.root.list()!!.size)
+    }
+
+    @Test
+    fun `a file of many hours is refused`() {
+        assertThrows(TooLong::class.java) { open(ByteArrayInputStream(saying(1 shl 30))) }
     }
 
     /** Made by the `flac` program, which guesses in more ways than we do. Each file holds the MD5 of its sound. */

@@ -23,7 +23,7 @@ interface Sound {
  * The sound is cut into blocks. When a new one is needed, the oldest is
  * dropped, never written over. So a [snapshot] doesn't copy the sound: it only
  * notes which blocks were there, and they stay in memory for as long as it
- * needs them. Saving 10 minutes is instant and takes almost no extra memory.
+ * needs them. Pressing Save is instant and takes almost no extra memory.
  */
 class Ring(val capacity: Int, private val blockFrames: Int) {
     private val blocks = ArrayDeque<ByteArray>()

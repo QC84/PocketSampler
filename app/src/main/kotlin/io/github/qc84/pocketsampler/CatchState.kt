@@ -13,14 +13,18 @@ data class CatchState(
     val phase: Phase = Phase.OFF,
     val heldSeconds: Int = 0,
     val totalSeconds: Int = 0,
+    val verdict: Verdict = Verdict.OK,
+    val save: Save = Save.None,
+    val askingStop: Boolean = false, // "Stop?" is on the screen and in the notification
+)
+
+/** What moves all the time, 20 times per second. Apart, so that only the meters are drawn again. */
+data class Meters(
     val left: Float = FLOOR_DB,
     val right: Float = FLOOR_DB,
     val leftMarker: Float = FLOOR_DB,
     val rightMarker: Float = FLOOR_DB,
     val clip: Boolean = false,
-    val verdict: Verdict = Verdict.OK,
-    val save: Save = Save.None,
-    val askingStop: Boolean = false, // "Stop?" is on the screen and in the notification
 )
 
 /**
@@ -38,8 +42,11 @@ sealed interface Save {
         val file: Uri,
         val name: String,
         val renames: Int = 0,
-        val renameFailed: Boolean = false,
+        val trouble: Trouble? = null,
     ) : Save
+
+    /** Why a file couldn't be renamed. */
+    enum class Trouble { REFUSED, GONE }
 
     data class Failed(val reason: Reason) : Save
 
@@ -50,16 +57,19 @@ sealed interface Save {
 object Catch {
     val changes = MutableStateFlow(CatchState())
     val state: StateFlow<CatchState> = changes
+    val meters = MutableStateFlow(Meters())
 
     /** Works without the service too: a file can be renamed after Stop. */
     fun rename(context: Context, file: Uri, wanted: String) {
         val resolver = context.applicationContext.contentResolver
         thread(name = "rename") {
-            val name = try {
-                renameFile(resolver, file, wanted)
+            var name: String? = null
+            var trouble: Save.Trouble? = null
+            try {
+                name = renameFile(resolver, file, wanted)
             } catch (e: Exception) {
                 Log.e(TAG, "Can't rename $file", e)
-                null
+                trouble = if (e is FileGone) Save.Trouble.GONE else Save.Trouble.REFUSED
             }
             changes.update {
                 val save = it.save
@@ -69,7 +79,7 @@ object Catch {
                     save = save.copy(
                         name = name ?: save.name,
                         renames = save.renames + 1,
-                        renameFailed = name == null,
+                        trouble = trouble,
                     ),
                 )
             }

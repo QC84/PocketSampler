@@ -30,15 +30,25 @@ fun defaultName(time: LocalDateTime): String =
 fun sampleName(recording: String, seconds: Int): String =
     "$recording-${seconds / 60}m${(seconds % 60).toString().padStart(2, '0')}s"
 
+/** Like [saveSound], but a problem is an answer too. */
+fun save(
+    resolver: ContentResolver, sound: Sound, rate: Int, folder: String, name: String,
+    tags: Map<String, String> = emptyMap(),
+): Save = try {
+    saveSound(resolver, sound, rate, folder, name, tags)
+} catch (e: Exception) {
+    Log.e(TAG, "Can't save in $folder", e)
+    Save.Failed(if (diskFull(e)) Save.Reason.NO_SPACE else Save.Reason.OTHER)
+}
+
 /**
  * Write [sound] as a new file in [folder]. [name] is a [safeName].
  *
  * Android hides the file until it is complete ("pending"), and gives it another
  * name if this one is taken: nothing is ever overwritten.
  */
-fun saveSound(
-    resolver: ContentResolver, sound: Sound, rate: Int, folder: String, name: String,
-    tags: Map<String, String> = emptyMap(),
+private fun saveSound(
+    resolver: ContentResolver, sound: Sound, rate: Int, folder: String, name: String, tags: Map<String, String>,
 ): Save.Done {
     val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     val file = resolver.insert(collection, ContentValues().apply {
@@ -60,10 +70,12 @@ fun saveSound(
         runCatching { resolver.delete(file, null, null) }
         throw e
     }
-    var given = nameOf(resolver, file) ?: name
+    // The file is there now: whatever happens to its name, it is saved.
+    fun currentName() = runCatching { nameOf(resolver, file) }.getOrNull()
+    var given = currentName() ?: name
     // Taken: Android wrote "kick (1)". We prefer "kick-2". If it can't be done, the file is still fine.
     if (given.startsWith("$name (")) {
-        given = runCatching { renameFile(resolver, file, name, folder) }.getOrNull() ?: nameOf(resolver, file) ?: given
+        given = runCatching { renameFile(resolver, file, name, folder) }.getOrNull() ?: currentName() ?: given
     }
     return Save.Done(file, given)
 }
@@ -71,12 +83,15 @@ fun saveSound(
 fun diskFull(e: Throwable): Boolean =
     generateSequence(e) { it.cause }.any { it is NoSpace || (it is ErrnoException && it.errno == OsConstants.ENOSPC) }
 
+/** It was deleted, or moved, by another app. */
+class FileGone : IOException("the file is gone")
+
 /**
  * Give [file] the name that was typed, or that name with "-2", "-3"... if it is taken.
  * Returns the name it has now.
  */
 fun renameFile(resolver: ContentResolver, file: Uri, wanted: String, folder: String = RAW): String {
-    val before = nameOf(resolver, file) ?: throw IOException("$file is gone")
+    val before = nameOf(resolver, file) ?: throw FileGone()
     val base = safeName(wanted)
     if (base.isEmpty()) return before
     var refusal: Exception? = null

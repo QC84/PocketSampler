@@ -9,13 +9,11 @@
 
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
-    <!-- largeHeap: the sound is kept in memory, up to 10 minutes of it. -->
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/no_backup"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:largeHeap="true"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 

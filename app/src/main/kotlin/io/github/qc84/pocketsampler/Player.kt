@@ -8,6 +8,8 @@ import android.os.Process
 import android.util.Log
 import java.io.IOException
 import kotlin.concurrent.thread
+import kotlin.math.abs
+import kotlin.random.Random
 
 /**
  * Plays a slice, from [origin] to [end], then again from [start] if [loop].
@@ -30,27 +32,13 @@ class Player(
 
     @Volatile private var stopping = false
     @Volatile private var total = Long.MAX_VALUE // how many frames there are to hear, once we know
-    private val track = AudioTrack.Builder()
-        .setAudioAttributes(ATTRIBUTES)
-        .setAudioFormat(
-            AudioFormat.Builder()
-                .setEncoding(AudioFormat.ENCODING_PCM_24BIT_PACKED)
-                .setSampleRate(recording.rate)
-                .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-                .build(),
-        )
-        .setBufferSizeInBytes(maxOf(recording.rate / 4 * FRAME_BYTES, smallest())) // 1/4 s: no gap if the phone is busy
-        .build()
+    private val track = newTrack(recording.rate)
     private val feeder: Thread
 
     init {
         track.play() // it starts when its buffer is full
         feeder = thread(name = "play") { feed() }
     }
-
-    private fun smallest() = AudioTrack.getMinBufferSize(
-        recording.rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_24BIT_PACKED,
-    )
 
     /** Cut the sound at once. */
     fun stop() {
@@ -62,27 +50,39 @@ class Player(
     }
 
     private val timestamp = AudioTimestamp()
-    private var furthest = 0L
+    private var asked = 0L // when Android last gave a timestamp
+    private val clock = SmoothClock(recording.rate)
+    private val created = System.nanoTime()
 
-    /** How many frames came out of the speaker. */
-    private fun heard(): Long {
-        val now = if (track.getTimestamp(timestamp)) {
-            timestamp.framePosition + (System.nanoTime() - timestamp.nanoTime) * recording.rate / 1_000_000_000
-        } else {
-            0 // nothing yet
-        }
-        furthest = maxOf(furthest, now) // the cursor never goes back
-        return furthest
+    private var noted = 0
+
+    /** How far off Android's first answers are depends on the earphones: `adb logcat -s PocketSampler` shows it. */
+    private fun note(now: Long) {
+        if (noted++ >= NOTED) return
+        val heard = timestamp.framePosition * 1000 / recording.rate + (now - timestamp.nanoTime) / 1_000_000
+        Log.i(TAG, "Playing for ${(now - created) / 1_000_000} ms, heard $heard ms, on ${track.routedDevice?.type}")
     }
 
-    /** The frame that is heard now. */
-    val position: Int
-        get() {
-            val heard = heard()
-            val firstRound = end - origin
-            if (heard < firstRound) return origin + heard.toInt()
-            return if (heard < total) start + ((heard - firstRound) % (end - start)).toInt() else end
+    /** How many frames came out of the speaker at the time [now], in nanoseconds. */
+    private fun heard(now: Long): Long {
+        if (asked == 0L || now - asked > ASK_NANOS) {
+            if (track.getTimestamp(timestamp)) {
+                asked = now
+                note(now)
+            }
         }
+        if (asked == 0L) return 0 // nothing yet
+        val measured = timestamp.framePosition + (now - timestamp.nanoTime) * recording.rate / 1e9
+        return maxOf(0, clock.at(now, measured).toLong())
+    }
+
+    /** The frame that is heard at the time [now], that of the picture being drawn. */
+    fun position(now: Long): Int {
+        val heard = heard(now)
+        val firstRound = end - origin
+        if (heard < firstRound) return origin + heard.toInt()
+        return if (heard < total) start + ((heard - firstRound) % (end - start)).toInt() else end
+    }
 
     private fun feed() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
@@ -145,10 +145,109 @@ class Player(
     companion object {
         private const val CHUNK = 1024 // frames given to Android at a time
         private const val WAIT_MS = 5L
+        private const val NOTED = 30 // answers written in logcat: 3 seconds
+        private const val ASK_NANOS = 100_000_000L // Android advises against asking for each picture
 
         val ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
+    }
+}
+
+private fun newTrack(rate: Int): AudioTrack {
+    val encoding = AudioFormat.ENCODING_PCM_24BIT_PACKED
+    val channels = AudioFormat.CHANNEL_OUT_STEREO
+    val smallest = AudioTrack.getMinBufferSize(rate, channels, encoding)
+    return AudioTrack.Builder()
+        .setAudioAttributes(Player.ATTRIBUTES)
+        .setAudioFormat(
+            AudioFormat.Builder().setEncoding(encoding).setSampleRate(rate).setChannelMask(channels).build(),
+        )
+        .setBufferSizeInBytes(maxOf(rate / 4 * FRAME_BYTES, smallest)) // 1/4 s: no gap if the phone is busy
+        .build()
+}
+
+/**
+ * Plays a noise too quiet to be heard, until [stop]. Android turns the sound output off
+ * after 3 seconds without sound, and it needs time to wake up: the start of the next sample
+ * was lost. Pure silence isn't enough: Bluetooth earphones may sleep when they receive it.
+ *
+ * Its track is made like the [Player]'s, or Android could send it to another output.
+ */
+class NearSilence(rate: Int) {
+    @Volatile private var stopping = false
+    private val track = newTrack(rate)
+    private val feeder: Thread
+
+    init {
+        track.play()
+        feeder = thread(name = "near silence") {
+            val noise = quietNoise(track.bufferSizeInFrames)
+            while (!stopping) {
+                val given = track.write(noise, 0, noise.size, AudioTrack.WRITE_NON_BLOCKING)
+                if (given < 0) {
+                    Log.w(TAG, "Can't keep the sound output awake: error $given")
+                    break
+                }
+                try {
+                    Thread.sleep(REFILL_MS)
+                } catch (_: InterruptedException) { // by stop()
+                    break
+                }
+            }
+        }
+    }
+
+    fun stop() {
+        stopping = true
+        feeder.interrupt()
+        feeder.join()
+        track.release()
+    }
+
+    private companion object {
+        const val REFILL_MS = 60L // well under the 1/4 s that the track holds
+    }
+}
+
+private const val NOISE_PEAK = 4 shl 8 // 4 steps of a 16-bit sound, 78 dB under the maximum
+
+/** In the format that the track plays. Bluetooth keeps 16 bits: less than one step would become silence. */
+fun quietNoise(frames: Int): ByteArray {
+    val bytes = ByteArray(frames * FRAME_BYTES)
+    for (at in bytes.indices step SAMPLE_BYTES) put24Bits(Random.nextInt(-NOISE_PEAK, NOISE_PEAK + 1), bytes, at)
+    return bytes
+}
+
+/**
+ * Android's answers about what is heard are a few milliseconds off, now too early, now too
+ * late. Zoomed in, that is a lot of pixels. So the cursor advances with time, and only
+ * leans towards the answers: it never stops, nor goes back.
+ *
+ * With Bluetooth, the first answers can be a good part of a second too far ahead.
+ */
+class SmoothClock(private val rate: Int) {
+    private var last = 0L
+    private var place = Double.NaN // in frames
+
+    /** Where the sound is at the time [now], in nanoseconds, when Android says it is at [measured]. */
+    fun at(now: Long, measured: Double): Double {
+        val elapsed = maxOf(0L, now - last) / 1e9 * rate
+        last = now
+        val error = measured - (place + elapsed)
+        place = if (place.isNaN() || abs(error) > LOST * rate) {
+            measured // the first answer, or the sound really was interrupted
+        } else {
+            val most = elapsed * LEAN
+            place + elapsed + (error * elapsed / (CATCH_UP * rate)).coerceIn(-most, most)
+        }
+        return place
+    }
+
+    private companion object {
+        const val LOST = 1.0 // seconds: too far to catch up smoothly
+        const val CATCH_UP = 0.5 // seconds it takes, roughly, to correct an error
+        const val LEAN = 0.5 // at most, how much faster or slower than the sound the cursor may go
     }
 }

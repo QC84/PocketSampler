@@ -106,10 +106,15 @@ class MainActivity : ComponentActivity() {
         carving.refresh()
     }
 
+    override fun onStart() {
+        super.onStart()
+        carving.shown(true)
+    }
+
     /** Another app is on the screen, or a call. Turning the phone doesn't count. */
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) carving.stopPlaying()
+        if (!isChangingConfigurations) carving.shown(false)
     }
 
     private fun start() {

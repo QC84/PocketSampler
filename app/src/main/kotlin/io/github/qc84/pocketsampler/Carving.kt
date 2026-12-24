@@ -61,6 +61,9 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
     var save by mutableStateOf<Save>(Save.None)
         private set
 
+    private var silence: NearSilence? = null
+    private var shown = false // the app is on the screen
+
     private val known = KnownTags(app)
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -158,12 +161,14 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
                     placed = null
                 }
                 stage = result
+                keepAwake()
             }
         }
     }
 
     private fun close() {
         stopPlaying()
+        letSleep()
         cantPlay = false
         save = Save.None
         val recording = (stage as? Stage.Cutting)?.recording ?: return
@@ -183,6 +188,34 @@ class Carving(private val app: Application) : AndroidViewModel(app) {
     }
 
     // ---- listening ---------------------------------------------------------
+
+    /** [on] is false when another app is on the screen, or a call. */
+    fun shown(on: Boolean) {
+        shown = on
+        if (on) {
+            keepAwake()
+        } else {
+            stopPlaying()
+            letSleep()
+        }
+    }
+
+    /** Only on the cutting screen: it takes a little battery. */
+    private fun keepAwake() {
+        val recording = (stage as? Stage.Cutting)?.recording ?: return
+        if (!shown || silence != null) return
+        silence = try {
+            NearSilence(recording.rate)
+        } catch (e: RuntimeException) { // playing may still work, and says so if it doesn't
+            Log.w(TAG, "Can't keep the sound output awake", e)
+            null
+        }
+    }
+
+    private fun letSleep() {
+        silence?.stop()
+        silence = null
+    }
 
     fun loop(on: Boolean) {
         loop = on
